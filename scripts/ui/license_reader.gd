@@ -16,8 +16,10 @@ var _active := -1
 
 
 func build(page: Control, paragraph: int, close_button: Button) -> void:
-	position = Vector2(28, 110)
-	size = page.size - Vector2(56, 116)
+	# 두 줄의 문서 버튼과 아래의 페이지 버튼은 닫기 버튼과 같은 터치 높이를 쓴다.
+	var button_h := close_button.size.y
+	position = Vector2(28, 2 * button_h + 22)
+	size = page.size - Vector2(56, position.y + 6)
 	focus_mode = Control.FOCUS_ALL
 	selection_enabled = true
 	add_theme_font_size_override("normal_font_size", 16)
@@ -63,16 +65,16 @@ func build(page: Control, paragraph: int, close_button: Button) -> void:
 			add_text(body)
 		var index := _buttons.size()
 		var width := (size.x + 8.0) / 5.0
-		var button := UIKit.button(title, Vector2(width - 8.0, 44))
+		var button := UIKit.button(title, Vector2(width - 8.0, button_h))
 		button.add_theme_font_size_override("font_size", 15)
-		button.position = Vector2(28 + width * (index % 5), 2 if index < 5 else 54)
+		button.position = Vector2(28 + width * (index % 5), 2 if index < 5 else button_h + 10)
 		button.pressed.connect(_jump.bind(index))
 		page.add_child(button)
 		_buttons.append(button)
 	# 아래쪽 닫기 버튼 양옆에 문서 이동 버튼을 배치한다.
 	var footer := close_button.position - page.position
 	for direction in [-1, 1]:
-		var step := UIKit.button("이전 쪽" if direction < 0 else "다음 쪽", Vector2(150, 48))
+		var step := UIKit.button("이전 쪽" if direction < 0 else "다음 쪽", Vector2(150, button_h))
 		step.add_theme_font_size_override("font_size", 18)
 		var x := footer.x - step.custom_minimum_size.x - 16 if direction < 0 else footer.x + close_button.size.x + 16
 		step.position = Vector2(x, footer.y)

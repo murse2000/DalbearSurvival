@@ -145,6 +145,7 @@ var _comparison: Array[Dictionary] = []
 var _portrait := false
 var _panel_w := 700.0
 var _panel_h := 720.0
+var _action_h := 52.0
 var _tab := "display"
 var _preview_cue := "자폭"
 var _preview_timer: Timer
@@ -210,15 +211,15 @@ func _fit_panel() -> void:
 	var vp := Settings.display_bounds.size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
-	var stretch := get_viewport().get_final_transform().get_scale().x
 	var fit := minf(vp.x / (_panel_w + 24.0), vp.y / (_panel_h + 24.0))
-	_panel.scale = Vector2.ONE * minf(maxf(1.0, 1.0 / maxf(0.01, stretch)), fit)
+	_panel.scale = Vector2.ONE * fit
 	_panel.position = Settings.display_bounds.position + (vp - _panel.size * _panel.scale) * 0.5
 
 
 func _build() -> void:
 	_panel_w = 680.0 if _portrait else 720.0
-	_panel_h = 840.0 if _portrait else 720.0
+	_panel_h = 960.0 if _portrait else 720.0
+	_action_h = 72.0 if _portrait else 52.0
 
 	var dim := UIKit.dimmer(0.8)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -261,28 +262,29 @@ func _build() -> void:
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(line)
 
-	var tab_y := 106.0 if _portrait else 102.0
+	var tab_y := 106.0 if _portrait else 98.0
 	var gap := 8.0
 	var tab_w := (_panel_w - 56.0 - gap * (TABS.size() - 1)) / TABS.size()
 	for i in TABS.size():
 		var tab: Dictionary = TABS[i]
 		var tid := String(tab["id"])
-		var button := UIKit.button(String(tab["label"]), Vector2(tab_w, 38))
+		var button := UIKit.button(String(tab["label"]), Vector2(tab_w, _action_h))
 		button.position = Vector2(28.0 + float(i) * (tab_w + gap), tab_y)
 		button.toggle_mode = true
-		button.add_theme_font_size_override("font_size", 17 if _portrait else 16)
+		button.add_theme_font_size_override("font_size", 19 if _portrait else 18)
 		button.pressed.connect(_switch_tab.bind(tid))
 		panel.add_child(button)
 		_tab_buttons[tid] = button
 
 	_page_root = Control.new()
-	_page_root.position = Vector2(0, 158 if _portrait else 150)
-	_page_root.size = Vector2(_panel_w, _panel_h - 260.0)
+	_page_root.position = Vector2(0, 192 if _portrait else 158)
+	var close_y := _panel_h - 44.0 - _action_h
+	_page_root.size = Vector2(_panel_w, close_y - _page_root.position.y - 6.0)
 	panel.add_child(_page_root)
 
-	_close_button = UIKit.button("닫기", Vector2(180, 48))
-	_close_button.position = Vector2((_panel_w - 180) * 0.5, _panel_h - 92.0)
-	_close_button.add_theme_font_size_override("font_size", 20 if _portrait else 19)
+	_close_button = UIKit.button("닫기", Vector2(220, _action_h))
+	_close_button.position = Vector2((_panel_w - 220) * 0.5, close_y)
+	_close_button.add_theme_font_size_override("font_size", 22 if _portrait else 20)
 	_close_button.add_theme_stylebox_override("focus",
 		UIKit.style(Color(0, 0, 0, 0), UIKit.GOLD, 2, 0))
 	_close_button.pressed.connect(close)
@@ -330,7 +332,7 @@ func _build_page() -> void:
 	var rows: Array = PAGES.get(_tab, [])
 	if _tab == "display" and OS.has_feature("mobile"):
 		rows = rows.filter(func(row): return row["key"] not in ["window_mode", "bloom"])
-	var row_h := 78.0 if _portrait else 72.0
+	var row_h := 90.0 if _portrait else 70.0
 	if _tab == "controls" and not _portrait:
 		row_h = 65.0
 	for i in rows.size():
@@ -353,23 +355,23 @@ func _build_audio_page() -> void:
 	_preview_timer.timeout.connect(func(): _play_volume_sample(_preview_group))
 	_page_root.add_child(_preview_timer)
 	var names := {"music": "배경 음악", "combat": "전투 효과음", "warning": "위험 알림", "menu": "메뉴 효과음"}
-	var step_y := 82.0 if _portrait else 65.0
+	var step_y := 90.0 if _portrait else 65.0
 	var y := 4.0
 	var warning_slider: HSlider
 	for group in names:
 		var label := UIKit.label(names[group], 20, UIKit.CREAM)
-		label.position = Vector2(30, y + 10)
+		label.position = Vector2(30, y + (_action_h - 28) * 0.5)
 		_page_root.add_child(label)
 		var value := UIKit.label("%d%%" % Settings.volumes[group], 19, UIKit.MINT)
 		value.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-		value.position = Vector2(_panel_w - 106, y + 10)
+		value.position = Vector2(_panel_w - 106, y + (_action_h - 28) * 0.5)
 		value.size = Vector2(76, 28)
 		_page_root.add_child(value)
 		var slider := HSlider.new()
 		if group == "warning":
 			warning_slider = slider
 		slider.position = Vector2(180, y)
-		slider.size = Vector2(_panel_w - 300, 48)
+		slider.size = Vector2(_panel_w - 300, _action_h)
 		slider.step = 1
 		slider.value = Settings.volumes[group]
 		slider.add_theme_stylebox_override("slider", UIKit.style(UIKit.BORDER, UIKit.BORDER, 0, 5, 5))
@@ -393,16 +395,16 @@ func _build_audio_page() -> void:
 	_make_toggle_row(_page_root, {"key": "warning_focus", "name": "위험 알림 강조",
 		"desc": "경고·피격 시 음악과 일반 전투음을 낮추고 보스 경고를 우선합니다."}, y)
 	y += step_y
-	var previous := UIKit.button("‹", Vector2(52, 52))
+	var previous := UIKit.button("‹", Vector2(_action_h, _action_h))
 	previous.position = Vector2(30, y)
 	previous.focus_mode = Control.FOCUS_ALL
 	previous.tooltip_text = "이전 경고음"
 	_page_root.add_child(previous)
-	var selector := UIKit.button("%s  ›" % _preview_cue, Vector2(138, 52))
-	selector.position = Vector2(90, y)
+	var selector := UIKit.button("%s  ›" % _preview_cue, Vector2(138, _action_h))
+	selector.position = Vector2(38 + _action_h, y)
 	selector.focus_mode = Control.FOCUS_ALL
 	selector.tooltip_text = "다음 경고음"
-	selector.add_theme_font_size_override("font_size", 17)
+	selector.add_theme_font_size_override("font_size", 18)
 	var refresh_buttons: Array[Callable] = []
 	var change_cue := func(step: int):
 		_preview_timer.stop()
@@ -415,13 +417,14 @@ func _build_audio_page() -> void:
 	previous.pressed.connect(change_cue.bind(-1))
 	selector.pressed.connect(change_cue.bind(1))
 	_page_root.add_child(selector)
-	var width := (_panel_w - 288.0) / 3.0
+	var preview_x := selector.position.x + selector.custom_minimum_size.x + 10.0
+	var width := (_panel_w - preview_x - 50.0) / 3.0
 	var directional: Button = _buttons["directional_audio"]
 	for i in 3:
-		var preview := UIKit.button(["왼쪽 듣기", "중앙 듣기", "오른쪽 듣기"][i], Vector2(width, 52))
-		preview.position = Vector2(238.0 + i * (width + 10.0), y)
+		var preview := UIKit.button(["왼쪽 듣기", "중앙 듣기", "오른쪽 듣기"][i], Vector2(width, _action_h))
+		preview.position = Vector2(preview_x + i * (width + 10.0), y)
 		preview.focus_mode = Control.FOCUS_ALL
-		preview.add_theme_font_size_override("font_size", 16)
+		preview.add_theme_font_size_override("font_size", 18)
 		var refresh := func(_value):
 			var centered: bool = Audio.WARNING_CUES[_preview_cue][0] == "warn_heart"
 			preview.disabled = warning_slider.value == 0.0 or (i != 1 and (centered or not directional.button_pressed))
@@ -476,15 +479,15 @@ func _build_account_page() -> void:
 		summary += "\n저장에 성공하면 자동 업로드가 재개됩니다." if _upload_preview.run_notice.is_empty() else "\n전투 파일 문제가 남아 있으면 자동 업로드는 다시 보류됩니다."
 		var notice := UIKit.label(summary, 17, UIKit.CREAM)
 		notice.position = Vector2(30, 16)
-		notice.size = Vector2(_panel_w - 60, 270)
 		notice.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		notice.size = Vector2(_panel_w - 60, 270)
 		_page_root.add_child(notice)
-		var cancel := UIKit.button("취소", Vector2(220, 52))
+		var cancel := UIKit.button("취소", Vector2(220, _action_h))
 		cancel.position = Vector2(30, 300)
 		cancel.pressed.connect(_finish_upload_prompt.bind(false))
 		_page_root.add_child(cancel)
 		cancel.grab_focus()
-		var upload := UIKit.button("기기 기록으로 저장", Vector2(300, 52))
+		var upload := UIKit.button("기기 기록으로 저장", Vector2(300, _action_h))
 		upload.position = Vector2(_panel_w - 330, 300)
 		if not _upload_preview.run_notice.is_empty():
 			upload.text = "백업으로 저장" if _upload_preview.get("run") != null and _upload_preview.run.has_section("meta") else "전투 없이 저장"
@@ -499,74 +502,81 @@ func _build_account_page() -> void:
 		return
 	var status := UIKit.label(PlayGames.status_text(), 18, UIKit.CREAM)
 	status.position = Vector2(30, 6)
-	status.size = Vector2(_panel_w - 60, 34)
+	status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	status.size = Vector2(_panel_w - 60, 46)
 	_page_root.add_child(status)
 	_account_status = status
 
 	var intro := UIKit.label(
 		"Android에서 로그인하면 기기와 계정의 진행 기록을 비교할 수 있습니다.",
-		12, UIKit.MUTED)
-	intro.position = Vector2(30, 42)
+		14, UIKit.MUTED)
+	intro.position = Vector2(30, 54)
 	intro.size = Vector2(_panel_w - 60, 24)
 	_page_root.add_child(intro)
 
-	var sign_in := UIKit.button("Google Play Games 로그인", Vector2(300, 46))
+	var cell := Vector2((_panel_w - 72) * 0.5, _action_h)
+	var right := 42.0 + cell.x
+	var cloud_y := 88.0 + _action_h + 12.0
+	var note_y := cloud_y + _action_h + 12.0
+	var account_y := note_y + 82.0
+	var sign_in := UIKit.button("Google Play Games 로그인", cell)
 	sign_in.position = Vector2(30, 88)
-	sign_in.add_theme_font_size_override("font_size", 16)
+	sign_in.add_theme_font_size_override("font_size", 18)
 	sign_in.pressed.connect(_on_play_games_sign_in_pressed)
 	_page_root.add_child(sign_in)
 	_account_buttons["sign_in"] = sign_in
 
-	var sync := UIKit.button("업적·순위 동기화", Vector2(220, 46))
-	sync.position = Vector2(342, 88)
-	sync.add_theme_font_size_override("font_size", 15)
+	var sync := UIKit.button("업적·순위 동기화", cell)
+	sync.position = Vector2(right, 88)
+	sync.add_theme_font_size_override("font_size", 18)
 	sync.pressed.connect(_on_play_games_sync_pressed)
 	_page_root.add_child(sync)
 	_account_buttons["sync"] = sync
 
-	var save := UIKit.button("클라우드 저장", Vector2(220, 46))
-	save.position = Vector2(30, 146)
-	save.add_theme_font_size_override("font_size", 15)
+	var save := UIKit.button("클라우드 저장", cell)
+	save.position = Vector2(30, cloud_y)
+	save.add_theme_font_size_override("font_size", 18)
 	save.pressed.connect(_on_play_games_save_pressed)
 	_page_root.add_child(save)
 	_account_buttons["save"] = save
 
-	var load := UIKit.button("클라우드 기록 비교", Vector2(220, 46))
-	load.position = Vector2(262, 146)
-	load.add_theme_font_size_override("font_size", 15)
+	var load := UIKit.button("클라우드 기록 비교", cell)
+	load.position = Vector2(right, cloud_y)
+	load.add_theme_font_size_override("font_size", 18)
 	load.pressed.connect(_on_play_games_load_pressed)
 	_page_root.add_child(load)
 	_account_buttons["load"] = load
 
-	var note := UIKit.label("", 12, UIKit.MUTED)
+	var note := UIKit.label("", 14, UIKit.MUTED)
 	note.name = "CloudSaveNote"
-	note.position = Vector2(30, 204)
-	note.size = Vector2(_panel_w - 60, 24)
+	note.position = Vector2(30, note_y)
+	note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	note.size = Vector2(_panel_w - 60, 44)
 	_page_root.add_child(note)
 
-	var switch_note := UIKit.label("계정 전환: Play Games 앱 → 프로필 → 계정 선택", 12, UIKit.MUTED)
-	switch_note.position = Vector2(30, 234)
+	var switch_note := UIKit.label("계정 전환: Play Games 앱 → 프로필 → 계정 선택", 14, UIKit.MUTED)
+	switch_note.position = Vector2(30, note_y + 48)
 	switch_note.size = Vector2(_panel_w - 60, 24)
 	_page_root.add_child(switch_note)
 
-	var switch_app := UIKit.button("Play Games 앱 열기", Vector2(220, 40))
-	switch_app.position = Vector2(30, 280)
-	switch_app.add_theme_font_size_override("font_size", 15)
+	var switch_app := UIKit.button("Play Games 앱 열기", cell)
+	switch_app.position = Vector2(30, account_y)
+	switch_app.add_theme_font_size_override("font_size", 18)
 	switch_app.pressed.connect(_on_play_games_open_app_pressed)
 	_page_root.add_child(switch_app)
 	_account_buttons["open_app"] = switch_app
 
-	var refresh := UIKit.button("로그인 상태 확인", Vector2(200, 40))
-	refresh.position = Vector2(262, 280)
-	refresh.add_theme_font_size_override("font_size", 15)
+	var refresh := UIKit.button("로그인 상태 확인", cell)
+	refresh.position = Vector2(right, account_y)
+	refresh.add_theme_font_size_override("font_size", 18)
 	refresh.pressed.connect(_on_play_games_refresh_pressed)
 	_page_root.add_child(refresh)
 	_account_buttons["refresh"] = refresh
 
 	_account_message = UIKit.label("", 13, UIKit.MINT)
-	_account_message.position = Vector2(30, 332)
-	_account_message.size = Vector2(_panel_w - 60, 72)
+	_account_message.position = Vector2(30, account_y + _action_h + 12)
 	_account_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_account_message.size = Vector2(_panel_w - 60, 72)
 	_page_root.add_child(_account_message)
 	_sync_account()
 
@@ -796,8 +806,8 @@ func _build_restore_comparison() -> void:
 		var summary := UIKit.label("이어할 전투 없음" if run_text.is_empty() else run_text, 15, accent)
 		summary.position = Vector2(18, y + 4)
 		card.add_child(summary)
-		var action := UIKit.button("기기 기록 유지" if i == 0 else "복원 내용 확인", Vector2(width, 52))
-		action.position = Vector2(x, 364)
+		var action := UIKit.button("기기 기록 유지" if i == 0 else "복원 내용 확인", Vector2(width, _action_h))
+		action.position = Vector2(x, 384 if _portrait else 364)
 		_page_root.add_child(action)
 		if i == 0:
 			action.pressed.connect(_dismiss_restore)
@@ -808,8 +818,8 @@ func _build_restore_comparison() -> void:
 	if not _comparison[0]["run"].is_empty():
 		notice += "\n기기의 이어하기 기록이 삭제됩니다." if _comparison[1]["run"].is_empty() else "\n기기의 이어하기 기록도 클라우드 전투로 교체됩니다."
 	var warning := UIKit.label(notice, 15, UIKit.CORAL)
-	warning.size = Vector2(_panel_w - 60, 70)
 	warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	warning.size = Vector2(_panel_w - 60, 70)
 	warning.position = Vector2(30, 288)
 	_page_root.add_child(warning)
 
@@ -843,12 +853,12 @@ func _build_restore_confirmation() -> void:
 	warning.position = Vector2(30, 86)
 	_page_root.add_child(warning)
 	# 연속 터치가 복원으로 이어지지 않도록 이전 화면의 버튼과 겹치지 않게 배치한다.
-	var back := UIKit.button("비교로 돌아가기", Vector2(260, 52))
+	var back := UIKit.button("비교로 돌아가기", Vector2(260, _action_h))
 	back.position = Vector2(30, 292)
 	back.pressed.connect(_set_restore_confirmation.bind(false))
 	_page_root.add_child(back)
 	back.grab_focus()
-	var confirm := UIKit.button("기기 기록 교체", Vector2(260, 52))
+	var confirm := UIKit.button("기기 기록 교체", Vector2(260, _action_h))
 	confirm.position = Vector2(_panel_w - 290, 292)
 	confirm.pressed.connect(PlayGames.confirm_cloud_restore)
 	_page_root.add_child(confirm)
@@ -884,30 +894,32 @@ func _add_input_hint(parent: Control, y: float) -> void:
 
 func _make_choice_row(parent: Control, row: Dictionary, y: float) -> void:
 	var key := String(row["key"])
-	var name_label := UIKit.label(String(row["name"]), 20 if _portrait else 19, UIKit.CREAM)
+	var name_label := UIKit.label(String(row["name"]), 22 if _portrait else 20, UIKit.CREAM)
 	name_label.position = Vector2(30, y)
-	name_label.size = Vector2(300, 26)
+	name_label.size = Vector2(224, 28)
 	parent.add_child(name_label)
 
-	var desc := UIKit.label(String(row["desc"]), 12, UIKit.MUTED)
-	desc.position = Vector2(30, y + 27)
-	desc.size = Vector2(300, 36)
-	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	parent.add_child(desc)
-
+	# FPS 제한은 다섯 버튼에 같은 터치 폭을 확보한다.
 	var options: Array = row["options"]
-	var area_w := 300.0 if _portrait else 330.0
+	var area_w := 384.0 if _portrait and options.size() == 5 else 330.0
+	var bx := _panel_w - 28.0 - area_w
+	var desc := UIKit.label("", 14 if _portrait else 12, UIKit.MUTED)
+	desc.position = Vector2(30, y + (30 if _portrait else 27))
+	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size = Vector2(bx - 44, 56 if _portrait else 36)
+	parent.add_child(desc)
+	desc.text = String(row["desc"])
+
 	var gap := 6.0
 	var bw := (area_w - gap * float(options.size() - 1)) / float(options.size())
-	var bx := _panel_w - 28.0 - area_w
 	_choice_buttons[key] = {}
 	for i in options.size():
 		var opt: Dictionary = options[i]
 		var value := String(opt["value"])
-		var button := UIKit.button(String(opt["label"]), Vector2(bw, 40))
-		button.position = Vector2(bx + float(i) * (bw + gap), y - 2)
+		var button := UIKit.button(String(opt["label"]), Vector2(bw, _action_h))
+		button.position = Vector2(bx + float(i) * (bw + gap), y)
 		button.toggle_mode = true
-		button.add_theme_font_size_override("font_size", 14 if _portrait else 13)
+		button.add_theme_font_size_override("font_size", 16 if _portrait or options.size() < 5 else 14)
 		button.pressed.connect(_on_choice.bind(key, value))
 		parent.add_child(button)
 		_choice_buttons[key][value] = button
@@ -915,22 +927,23 @@ func _make_choice_row(parent: Control, row: Dictionary, y: float) -> void:
 
 func _make_toggle_row(parent: Control, row: Dictionary, y: float) -> void:
 	var key := String(row["key"])
-	var name_label := UIKit.label(String(row["name"]), 20 if _portrait else 19, UIKit.CREAM)
+	var name_label := UIKit.label(String(row["name"]), 22 if _portrait else 20, UIKit.CREAM)
 	name_label.position = Vector2(30, y)
-	name_label.size = Vector2(360, 26)
+	name_label.size = Vector2(360, 28)
 	parent.add_child(name_label)
 
-	var desc := UIKit.label(String(row["desc"]), 12, UIKit.MUTED)
-	desc.position = Vector2(30, y + 27)
-	desc.size = Vector2(_panel_w - 190, 32)
+	var desc := UIKit.label("", 14 if _portrait else 12, UIKit.MUTED)
+	desc.position = Vector2(30, y + (30 if _portrait else 27))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc.size = Vector2(_panel_w - 190, 48 if _portrait else 32)
 	parent.add_child(desc)
+	desc.text = String(row["desc"])
 
-	var toggle := UIKit.button("", Vector2(104, 40))
-	toggle.position = Vector2(_panel_w - 132, y - 2)
+	var toggle := UIKit.button("", Vector2(116, _action_h))
+	toggle.position = Vector2(_panel_w - 144, y)
 	toggle.toggle_mode = true
 	toggle.focus_mode = Control.FOCUS_ALL
-	toggle.add_theme_font_size_override("font_size", 16)
+	toggle.add_theme_font_size_override("font_size", 19)
 	toggle.button_pressed = Settings.get_option(key)
 	UIKit.apply_tab_style(toggle, toggle.button_pressed)
 	toggle.text = "켜짐" if toggle.button_pressed else "꺼짐"

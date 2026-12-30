@@ -118,6 +118,8 @@ func _ready() -> void:
 	get_tree().paused = false
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_args = Game.development_args()
+	if "--test-swipe" in _args and "--portrait" in _args:
+		get_window().size = Vector2i(540, 1260)
 	Audio.play_theme(Audio.CAMP)
 	Audio.set_music_volume(-18.0, 1.0)
 	Audio.set_music_pitch(1.0)
@@ -205,10 +207,10 @@ func _is_portrait() -> bool:
 func _apply_layout_metrics() -> void:
 	if _portrait:
 		_stride = PAGE_W_PORTRAIT
-		_carousel_h = 620.0
+		_carousel_h = 584.0
 		_card_scale = PORTRAIT_SCALE
 		_card_left = (PAGE_W_PORTRAIT - CARD_W * _card_scale) * 0.5
-		_card_top = 20.0
+		_card_top = 8.0
 	else:
 		_stride = PAGE_W
 		_carousel_h = 370.0
@@ -243,125 +245,69 @@ func _on_viewport_resized() -> void:
 func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
+	_build_header()
+	_build_carousel()
 	if _portrait:
-		_build_header_portrait()
-		_build_carousel()
 		_build_chips_portrait()
-		_build_footer_portrait()
 	else:
-		_build_header_landscape()
-		_build_carousel()
 		_build_chips_landscape()
-		_build_footer_landscape()
+	_build_footer()
 
+	_briefing_button = UIKit.button("전장 정보 · 진화", Vector2(330, 80) if _portrait else Vector2(252, 72))
+	_briefing_button.position = Vector2(24, 1162) if _portrait else Vector2(740, 618)
+	_briefing_button.add_theme_font_size_override("font_size", 23)
+	_briefing_button.pressed.connect(_open_briefing)
+	add_child(_briefing_button)
 	_build_daily_modal()
 	_build_weekly_modal()
 	_build_stage_modal()
-	_briefing_button = UIKit.button("전장 정보 · 진화", Vector2(240, 56) if _portrait else Vector2(184, 58))
-	_briefing_button.position = Vector2(240, 1170) if _portrait else Vector2(228, 636)
-	_briefing_button.add_theme_font_size_override("font_size", 20)
-	_briefing_button.pressed.connect(_open_briefing)
-	add_child(_briefing_button)
 	_refresh()
 	_refresh_input_hint()
 
 
-func _build_header_landscape() -> void:
-	var over := UIKit.label("CAMPAIGN & ENDLESS  ·  DALBEAR.COM", 13, UIKit.MINT)
-	over.position = Vector2(56, 30)
-	add_child(over)
-	var title := UIKit.label("전선 선택", 52, UIKit.GOLD, 7)
-	title.position = Vector2(52, 48)
+func _build_header() -> void:
+	var title := UIKit.label("전선 선택", 44 if _portrait else 48, UIKit.GOLD, 6)
+	title.position = Vector2(22, 16) if _portrait else Vector2(36, 18)
 	add_child(title)
-	var sub := UIKit.label("스무 개의 챕터, 챕터당 열 개의 전장 · 마지막 전장은 각성 챕터 보스입니다.", 18, UIKit.CREAM)
-	sub.position = Vector2(56, 112)
-	add_child(sub)
-	_page_label = UIKit.label("", 13, UIKit.MUTED)
-	_page_label.position = Vector2(966, 116)
-	_page_label.size = Vector2(288, 20)
-	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_page_label)
-	var back_top := UIKit.button("← 타이틀", Vector2(140, 42))
-	back_top.position = Vector2(1084, 34)
-	back_top.add_theme_font_size_override("font_size", 18)
-	back_top.pressed.connect(_go_title)
-	add_child(back_top)
-	_shards_label = UIKit.label("", 15, UIKit.GOLD)
-	_shards_label.position = Vector2(820, 40)
-	_shards_label.size = Vector2(248, 26)
-	_shards_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_shards_label = UIKit.label("", 18, UIKit.GOLD)
+	UIKit.place(_shards_label, 234 if _portrait else 38, 36 if _portrait else 80, 260, 28)
+	_shards_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT if _portrait else HORIZONTAL_ALIGNMENT_LEFT
 	add_child(_shards_label)
-	# One aligned action row: character, achievements, altar and weekly.
-	_character_btn = UIKit.button("", Vector2(200, 34))
-	_character_btn.position = Vector2(666, 76)
-	_character_btn.add_theme_font_size_override("font_size", 13)
-	_character_btn.pressed.connect(_open_characters)
-	add_child(_character_btn)
-	var ach_btn := UIKit.button("업적", Vector2(120, 34))
-	ach_btn.position = Vector2(876, 76)
-	ach_btn.add_theme_font_size_override("font_size", 13)
-	ach_btn.pressed.connect(_open_achievements)
-	add_child(ach_btn)
-	var altar_btn := UIKit.button("달빛 제단", Vector2(126, 34))
-	altar_btn.position = Vector2(1006, 76)
-	altar_btn.add_theme_font_size_override("font_size", 13)
-	altar_btn.pressed.connect(_open_altar)
-	add_child(altar_btn)
-	var weekly_btn := UIKit.button("주간 기록", Vector2(120, 34))
-	weekly_btn.position = Vector2(1142, 76)
-	weekly_btn.add_theme_font_size_override("font_size", 13)
-	weekly_btn.pressed.connect(_open_weekly)
-	_weekly_button = weekly_btn
-	add_child(weekly_btn)
-
-
-func _build_header_portrait() -> void:
-	var over := UIKit.label("CAMPAIGN & ENDLESS  ·  DALBEAR.COM", 11, UIKit.MINT)
-	over.position = Vector2(24, 20)
-	add_child(over)
-	var title := UIKit.label("전선 선택", 42, UIKit.GOLD, 6)
-	title.position = Vector2(22, 38)
-	add_child(title)
-	var sub := UIKit.label("스무 개의 챕터 · 챕터당 열 개의 전장 · 마지막은 챕터 보스.", 12, UIKit.CREAM)
-	sub.position = Vector2(24, 98)
-	sub.size = Vector2(530, 20)
-	add_child(sub)
-	_page_label = UIKit.label("", 12, UIKit.MUTED)
-	_page_label.position = Vector2(24, 130)
-	_page_label.size = Vector2(420, 18)
+	_page_label = UIKit.label("", 17, UIKit.MINT)
+	UIKit.place(_page_label, 24 if _portrait else 838, 82 if _portrait else 112, 450 if _portrait else 408, 26)
+	_page_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if _portrait else HORIZONTAL_ALIGNMENT_RIGHT
 	add_child(_page_label)
-	_shards_label = UIKit.label("", 12, UIKit.GOLD)
-	_shards_label.position = Vector2(470, 22)
-	_shards_label.size = Vector2(226, 20)
-	_shards_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(_shards_label)
-	# Portrait keeps one aligned action row below the page label.
-	_character_btn = UIKit.button("", Vector2(160, 34))
-	_character_btn.position = Vector2(24, 154)
-	_character_btn.add_theme_font_size_override("font_size", 14)
-	_character_btn.pressed.connect(_open_characters)
-	add_child(_character_btn)
-	var ach_btn := UIKit.button("업적", Vector2(110, 34))
-	ach_btn.position = Vector2(194, 154)
-	ach_btn.add_theme_font_size_override("font_size", 14)
-	ach_btn.pressed.connect(_open_achievements)
-	add_child(ach_btn)
-	var altar_btn := UIKit.button("달빛 제단", Vector2(120, 34))
-	altar_btn.position = Vector2(314, 154)
-	altar_btn.add_theme_font_size_override("font_size", 14)
-	altar_btn.pressed.connect(_open_altar)
-	add_child(altar_btn)
-	var weekly_btn := UIKit.button("주간 기록", Vector2(110, 34))
-	weekly_btn.position = Vector2(444, 154)
-	weekly_btn.add_theme_font_size_override("font_size", 14)
-	weekly_btn.pressed.connect(_open_weekly)
-	_weekly_button = weekly_btn
-	add_child(weekly_btn)
-	var back_top := UIKit.button("← 타이틀", Vector2(130, 34))
-	back_top.position = Vector2(564, 154)
-	back_top.add_theme_font_size_override("font_size", 14)
-	back_top.pressed.connect(_go_title)
-	add_child(back_top)
+	if not _portrait:
+		var sub := UIKit.label("챕터마다 전장 10개  ·  마지막 전장은 챕터 보스와 맞섭니다", 17, UIKit.CREAM)
+		sub.position = Vector2(38, 112)
+		add_child(sub)
+	var back := UIKit.button("← 타이틀", Vector2(180 if _portrait else 160, 72))
+	back.position = Vector2(516, 24) if _portrait else Vector2(1086, 24)
+	back.add_theme_font_size_override("font_size", 23 if _portrait else 21)
+	back.pressed.connect(_go_title)
+	add_child(back)
+
+	# 커버 화면에서는 네 가지 메뉴를 두 줄로 나눠 출격 버튼과 같은 터치 높이를 확보한다.
+	var captions := ["", "업적·수첩", "달빛 제단", "주간 기록"]
+	var actions := [_open_characters, _open_achievements, _open_altar, _open_weekly]
+	var icons := ["heart", "trophy", "moon", "clock"]
+	for i in captions.size():
+		var width := 330 if _portrait else (218 if i == 0 else 166)
+		var button := UIKit.button(captions[i], Vector2(width, 72))
+		if _portrait:
+			button.position = Vector2(24 + (i % 2) * 342, 122 + floori(i / 2.0) * 84)
+			var icon := UIKit.icon("res://assets/art/ui/icon_%s.png" % icons[i], 36)
+			UIKit.place(icon, 18, 18, 36, 36)
+			button.add_child(icon)
+		else:
+			button.position = Vector2(322 if i == 0 else 552 + (i - 1) * 178, 24)
+		button.add_theme_font_size_override("font_size", 24 if _portrait else 21)
+		button.pressed.connect(actions[i])
+		add_child(button)
+		if i == 0:
+			_character_btn = button
+		elif i == 3:
+			_weekly_button = button
 
 
 func _build_chips_landscape() -> void:
@@ -371,7 +317,7 @@ func _build_chips_landscape() -> void:
 		add_child(chip["root"])
 		_diff_chips[id] = chip
 	_diff_desc = UIKit.label("", 15, UIKit.MUTED)
-	_diff_desc.position = Vector2(0, 601)
+	_diff_desc.position = Vector2(0, 590)
 	_diff_desc.size = Vector2(1280, 24)
 	_diff_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_diff_desc)
@@ -383,101 +329,43 @@ func _build_chips_portrait() -> void:
 		var chip := _make_diff_chip(id, i)
 		add_child(chip["root"])
 		_diff_chips[id] = chip
-	_diff_desc = UIKit.label("", 12, UIKit.MUTED)
-	_diff_desc.position = Vector2(0, 1030)
-	_diff_desc.size = Vector2(720, 20)
+	_diff_desc = UIKit.label("", 16, UIKit.MUTED)
+	_diff_desc.position = Vector2(0, 1045)
+	_diff_desc.size = Vector2(720, 26)
 	_diff_desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_diff_desc)
 
 
-func _build_footer_landscape() -> void:
-	var start := UIKit.button("출격", Vector2(170, 58))
-	UIKit.apply_tab_style(start, true)
-	_start_btn = start
-	start.position = Vector2(430, 636)
-	start.add_theme_font_size_override("font_size", 24)
-	start.pressed.connect(_start)
-	add_child(start)
-	var equipment := UIKit.button("장비", Vector2(130, 58))
-	equipment.add_theme_font_size_override("font_size", 18)
-	equipment.position = Vector2(615, 636)
-	equipment.pressed.connect(_open_equipment)
-	add_child(equipment)
-	_endless_btn = UIKit.button("무한 모드", Vector2(170, 58))
-	_endless_btn.position = Vector2(760, 636)
-	_endless_btn.add_theme_font_size_override("font_size", 18)
-	_endless_btn.pressed.connect(_start_endless)
-	add_child(_endless_btn)
-	_daily_btn = UIKit.button("오늘의 도전", Vector2(170, 58))
-	_daily_btn.position = Vector2(945, 636)
-	_daily_btn.add_theme_font_size_override("font_size", 16)
-	_daily_btn.pressed.connect(_start_daily)
-	add_child(_daily_btn)
-	var back := UIKit.button("타이틀", Vector2(130, 58))
-	back.position = Vector2(1130, 636)
-	back.add_theme_font_size_override("font_size", 16)
-	back.pressed.connect(_go_title)
-	add_child(back)
-	_stage_hint = UIKit.label("", 13, UIKit.MUTED)
-	_stage_hint.visible = false
-	_stage_hint.position = Vector2(0, 704)
-	_stage_hint.size = Vector2(1280, 20)
-	_stage_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_stage_hint)
-	var domain := UIKit.label("dalbear.com", 13, UIKit.GOLD)
-	domain.position = Vector2(56, 690)
-	add_child(domain)
-	var ver := UIKit.label("ENTER 출격  ·  I 장비  ·  C 친구  ·  Q/E 전선  ·  스와이프", 10, UIKit.MUTED)
-	_input_hint = ver
-	ver.position = Vector2(600, 698)
-	ver.size = Vector2(624, 18)
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(ver)
+func _build_footer() -> void:
+	_start_btn = UIKit.button("출격", Vector2(330, 80) if _portrait else Vector2(242, 72))
+	_start_btn.position = Vector2(366, 1162) if _portrait else Vector2(1004, 618)
+	_start_btn.add_theme_font_size_override("font_size", 28 if _portrait else 26)
+	UIKit.apply_tab_style(_start_btn, true)
+	_start_btn.pressed.connect(_start)
+	add_child(_start_btn)
 
-
-func _build_footer_portrait() -> void:
-	var start := UIKit.button("출격", Vector2(130, 62))
-	UIKit.apply_tab_style(start, true)
-	_start_btn = start
-	start.position = Vector2(15, 1060)
-	start.add_theme_font_size_override("font_size", 20)
-	start.pressed.connect(_start)
-	add_child(start)
-	var equipment := UIKit.button("장비", Vector2(130, 62))
-	equipment.position = Vector2(155, 1060)
-	equipment.add_theme_font_size_override("font_size", 16)
+	var equipment := UIKit.button("장비")
+	_endless_btn = UIKit.button("")
+	_daily_btn = UIKit.button("오늘의 도전")
 	equipment.pressed.connect(_open_equipment)
-	add_child(equipment)
-	_endless_btn = UIKit.button("무한", Vector2(130, 62))
-	_endless_btn.position = Vector2(295, 1060)
-	_endless_btn.add_theme_font_size_override("font_size", 16)
 	_endless_btn.pressed.connect(_start_endless)
-	add_child(_endless_btn)
-	_daily_btn = UIKit.button("일일", Vector2(130, 62))
-	_daily_btn.position = Vector2(435, 1060)
-	_daily_btn.add_theme_font_size_override("font_size", 16)
 	_daily_btn.pressed.connect(_start_daily)
-	add_child(_daily_btn)
-	var back := UIKit.button("타이틀", Vector2(130, 62))
-	back.position = Vector2(575, 1060)
-	back.add_theme_font_size_override("font_size", 16)
-	back.pressed.connect(_go_title)
-	add_child(back)
-	_stage_hint = UIKit.label("", 12, UIKit.MUTED)
-	_stage_hint.visible = false
-	_stage_hint.position = Vector2(0, 1144)
-	_stage_hint.size = Vector2(720, 20)
-	_stage_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	add_child(_stage_hint)
-	var domain := UIKit.label("dalbear.com", 11, UIKit.GOLD)
-	domain.position = Vector2(24, 1236)
-	add_child(domain)
-	var ver := UIKit.label("ENTER 출격  ·  I 장비  ·  Q/E 전선  ·  스와이프", 9, UIKit.MUTED)
-	_input_hint = ver
-	ver.position = Vector2(180, 1238)
-	ver.size = Vector2(516, 16)
-	ver.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	add_child(ver)
+	var actions := [equipment, _endless_btn, _daily_btn]
+	for i in actions.size():
+		var button: Button = actions[i]
+		button.custom_minimum_size = Vector2(216 if _portrait else 222, 72)
+		button.position = Vector2(24 + i * 228, 1078) if _portrait else Vector2(38 + i * 234, 618)
+		button.add_theme_font_size_override("font_size", 22)
+		add_child(button)
+
+	_stage_hint = UIKit.label("", 16, UIKit.GOLD_L)
+	_stage_hint.hide()
+	_input_hint = UIKit.label("", 14, UIKit.MUTED)
+	for label in [_stage_hint, _input_hint]:
+		UIKit.place(label, 0, 1250 if _portrait else 694, 720 if _portrait else 1280, 24)
+		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		add_child(label)
+	_stage_hint.visibility_changed.connect(func(): _input_hint.visible = not _stage_hint.visible)
 
 
 func _enemy_advice(behavior: String) -> String:
@@ -919,7 +807,7 @@ func _build_daily_modal() -> void:
 	_daily_modal.add_child(dim)
 
 	var pw := 656.0
-	var ph := 608.0
+	var ph := 622.0
 	var panel := UIKit.panel(Color(0.047, 0.075, 0.114, 0.99), UIKit.GOLD, 2)
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	panel.size = Vector2(pw, ph)
@@ -960,13 +848,13 @@ func _build_daily_modal() -> void:
 	UIKit.place(_daily_modal_best, 28, 486, pw - 56, 38)
 	panel.add_child(_daily_modal_best)
 
-	var confirm := UIKit.button("도전 시작", Vector2(342, 58))
+	var confirm := UIKit.button("도전 시작", Vector2(342, 72))
 	confirm.position = Vector2(286, 526)
 	UIKit.apply_tab_style(confirm, true)
 	confirm.add_theme_font_size_override("font_size", 20)
 	confirm.pressed.connect(_confirm_daily)
 	panel.add_child(confirm)
-	var cancel := UIKit.button("돌아가기", Vector2(240, 58))
+	var cancel := UIKit.button("돌아가기", Vector2(240, 72))
 	cancel.position = Vector2(28, 526)
 	cancel.add_theme_font_size_override("font_size", 18)
 	cancel.pressed.connect(_close_daily_modal)
@@ -998,7 +886,7 @@ func _build_weekly_modal() -> void:
 	_weekly_modal.add_child(dim)
 	var design := UIFit.PORTRAIT if _portrait else UIFit.DESIGN
 	var panel := UIKit.panel(Color("101731"), UIKit.GOLD, 2)
-	panel.size = Vector2(660, 540)
+	panel.size = Vector2(660, 556)
 	panel.position = (design - panel.size) * 0.5
 	panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_weekly_modal.add_child(panel)
@@ -1031,7 +919,7 @@ func _build_weekly_modal() -> void:
 	reset_note.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	UIKit.place(reset_note, 28, 410, 604, 28)
 	panel.add_child(reset_note)
-	_weekly_close = UIKit.button("닫기", Vector2(208, 54))
+	_weekly_close = UIKit.button("닫기", Vector2(208, 72))
 	_weekly_close.position = Vector2(226, 460)
 	_weekly_close.pressed.connect(_close_weekly)
 	panel.add_child(_weekly_close)
@@ -1084,10 +972,12 @@ func _build_stage_modal() -> void:
 	add_child(_stage_modal)
 	_stage_modal.add_child(UIKit.dimmer(0.92))
 	var design := UIFit.PORTRAIT if _portrait else UIFit.DESIGN
-	var pw := 660.0 if _portrait else 788.0
+	var pw := 660.0 if _portrait else 924.0
 	var rows := 5 if _portrait else 2
-	var grid_bottom := 155.0 + float(rows) * 70.0
-	var close_h := 48.0
+	var columns := 2 if _portrait else 5
+	var button_w := 296 if _portrait else 164
+	var grid_bottom := 184.0 + float(rows) * 84.0
+	var close_h := 72.0
 	var close_gap := 14.0
 	var bottom_margin := 24.0
 	var ph := grid_bottom + close_gap + close_h + bottom_margin
@@ -1104,31 +994,30 @@ func _build_stage_modal() -> void:
 	_stage_modal_title.position = Vector2(26, 38)
 	_stage_modal_title.size = Vector2(pw - 52, 40)
 	panel.add_child(_stage_modal_title)
-	_stage_modal_info = UIKit.label("", 12, UIKit.CREAM)
+	_stage_modal_info = UIKit.label("", 16, UIKit.CREAM)
 	_stage_modal_info.position = Vector2(28, 88)
-	_stage_modal_info.size = Vector2(pw - 56, 38)
+	_stage_modal_info.size = Vector2(pw - 56, 50)
 	_stage_modal_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	panel.add_child(_stage_modal_info)
-	var choose_hint := UIKit.label("시간 종료까지 생존하거나 보스를 처치하면 전선 클리어", 12, UIKit.MUTED)
-	choose_hint.position = Vector2(28, 132)
+	var choose_hint := UIKit.label("시간 종료까지 생존하거나 보스를 처치하면 전선 클리어", 16, UIKit.MUTED)
+	choose_hint.position = Vector2(28, 144)
 	panel.add_child(choose_hint)
 	for i in GameData.CHAPTER_STAGE_COUNT:
-		var button := UIKit.button("", Vector2(140, 58) if not _portrait else Vector2(296, 58))
+		var button := UIKit.button("", Vector2(button_w, 72))
 		if i + 1 == GameData.CHAPTER_STAGE_COUNT:
 			button.icon = preload("res://scripts/chapter_emblem.gd").texture("crown")
 			button.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 			button.expand_icon = true
 			button.add_theme_constant_override("icon_max_width", 22)
 			button.add_theme_color_override("icon_normal_color", UIKit.GOLD_L)
-		button.add_theme_font_size_override("font_size", 14 if not _portrait else 16)
-		button.position = (Vector2(28 + (i % 5) * 148, 155 + floori(float(i) / 5.0) * 70) if not _portrait
-			else Vector2(28 + (i % 2) * 306, 155 + floori(float(i) / 2.0) * 70))
+		button.add_theme_font_size_override("font_size", 22 if _portrait else 18)
+		button.position = Vector2(28 + (i % columns) * (button_w + 12), 184 + floori(float(i) / columns) * 84)
 		button.pressed.connect(_choose_stage.bind(i + 1))
 		panel.add_child(button)
 		_stage_modal_buttons.append(button)
 	var close := UIKit.button("닫기", Vector2(180, close_h))
 	close.position = Vector2((pw - 180.0) * 0.5, ph - bottom_margin - close_h)
-	close.add_theme_font_size_override("font_size", 18)
+	close.add_theme_font_size_override("font_size", 22)
 	close.pressed.connect(_close_stage_picker)
 	panel.add_child(close)
 	_stage_modal_close = close
@@ -1227,7 +1116,7 @@ func _build_carousel() -> void:
 	_carousel = Control.new()
 	_carousel.name = "FrontCarousel"
 	if _portrait:
-		UIKit.place(_carousel, 20, 200, _stride, _carousel_h)
+		UIKit.place(_carousel, 20, 284, _stride, _carousel_h)
 	else:
 		UIKit.place(_carousel, 26, 154, _stride, _carousel_h)
 	_carousel.clip_contents = true
@@ -1265,20 +1154,20 @@ func _build_carousel() -> void:
 			page.add_child(card["root"])
 			_cards[id] = card
 
-	_prev_btn = _make_page_arrow("<", Vector2(36, 448) if _portrait else Vector2(1, 296))
+	_prev_btn = _make_page_arrow("<", Vector2(44, 518) if _portrait else Vector2(1, 296))
 	_prev_btn.pressed.connect(func() -> void: _go_page(_page - 1, true, true))
 	add_child(_prev_btn)
-	_next_btn = _make_page_arrow(">", Vector2(604, 448) if _portrait else Vector2(1240, 296))
+	_next_btn = _make_page_arrow(">", Vector2(580, 518) if _portrait else Vector2(1240, 296))
 	_next_btn.pressed.connect(func() -> void: _go_page(_page + 1, true, true))
 	add_child(_next_btn)
 
 
 func _make_page_arrow(glyph: String, pos: Vector2) -> Button:
-	var button := Button.new()
+	var button := UIKit.button(glyph) if _portrait else Button.new()
 	button.text = glyph
-	button.flat = true
+	button.flat = not _portrait
 	button.focus_mode = Control.FOCUS_NONE
-	button.custom_minimum_size = Vector2(80 if _portrait else 38, 110)
+	button.custom_minimum_size = Vector2(96 if _portrait else 38, 110)
 	button.position = pos
 	button.size = button.custom_minimum_size
 	button.add_theme_font_size_override("font_size", 38)
@@ -1427,22 +1316,22 @@ func _make_diff_chip(id: String, index: int) -> Dictionary:
 	if _portrait:
 		var col := index % 2
 		var row := floori(float(index) / 2.0)
-		UIKit.place(root, 20 + col * 350, 856 + row * 80, 330, 68)
+		UIKit.place(root, 24 + col * 342, 882 + row * 82, 330, 72)
 	else:
 		UIKit.place(root, 86 + index * 282, 534, 266, 52)
 	root.mouse_filter = Control.MOUSE_FILTER_STOP
 	root.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
-	var name_label := UIKit.label(String(info["name"]), 19 if not _portrait else 18, UIKit.CREAM, 2)
+	var name_label := UIKit.label(String(info["name"]), 19 if not _portrait else 21, UIKit.CREAM, 2)
 	name_label.position = Vector2(14, 7)
 	root.add_child(name_label)
-	var tag := UIKit.label("경험치 ×%.2f" % float(info["xp"]), 13, info["color"])
+	var tag := UIKit.label("경험치 ×%.2f" % float(info["xp"]), 16 if _portrait else 13, info["color"])
 	tag.position = Vector2(92, 12 if _portrait else 13)
-	tag.size = Vector2(root.size.x - tag.position.x - 14, 18)
+	tag.size = Vector2(root.size.x - tag.position.x - 14, 22)
 	tag.clip_text = true
 	tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	root.add_child(tag)
-	var mod := UIKit.label(_diff_mods(id), 12 if not _portrait else 15, UIKit.MUTED)
-	mod.position = Vector2(14, 30) if not _portrait else Vector2(14, 40)
+	var mod := UIKit.label(_diff_mods(id), 12 if not _portrait else 16, UIKit.MUTED)
+	mod.position = Vector2(14, 30) if not _portrait else Vector2(14, 39)
 	root.add_child(mod)
 	root.gui_input.connect(_on_diff_input.bind(id))
 	root.mouse_entered.connect(func():
@@ -1756,10 +1645,7 @@ func _refresh() -> void:
 		_character_btn.text = "친구 · %s" % CharacterData.display_name(Game.selected_character)
 	if _endless_btn != null:
 		var unlocked := Game.is_endless_unlocked()
-		if _portrait:
-			_endless_btn.text = "무한" if unlocked else "무한 잠금"
-		else:
-			_endless_btn.text = "무한 모드" if unlocked else "무한 잠금"
+		_endless_btn.text = "무한 모드" if unlocked else "무한 잠금"
 		_endless_btn.tooltip_text = "끝없이 버티는 모드" if unlocked else Game.endless_unlock_hint()
 		if unlocked:
 			var er: Dictionary = Game.endless_best(_selected_stage)
@@ -2296,7 +2182,7 @@ func _refresh_input_hint() -> void:
 		return
 	if Input.get_connected_joypads().size() > 0:
 		_input_hint.text = "LB 메뉴 · RB 전선 · X 정보 · Y 주간 · A 확인 · START 출격"
-	elif OS.has_feature("mobile"):
+	elif OS.has_feature("mobile") or "--touch" in _args:
 		_input_hint.text = "좌우로 밀어 전선 선택  ·  난이도를 누른 뒤 출격"
 	else:
 		_input_hint.text = "상하 챕터 · S 전선 · 좌우 난이도 · Tab 메뉴 · Enter 확인"
@@ -2361,11 +2247,23 @@ func _test_platform_input() -> void:
 		for error in errors:
 			print("  ", error)
 		print("TEST FAIL")
-	get_tree().quit(0 if errors.is_empty() else 1)
+	Audio.quit_game(0 if errors.is_empty() else 1)
 
 
 func _test_swipe() -> void:
 	await get_tree().create_timer(0.3, true, false, true).timeout
+	# 상하단 바로가기의 실제 영역이 줄어들거나 서로 겹치는 회귀를 잡는다.
+	var content := get_node("ResponsiveContent") as Control
+	var buttons: Array[Rect2] = []
+	for child in content.get_children():
+		if not child is Button or child in [_prev_btn, _next_btn]:
+			continue
+		var rect: Rect2 = child.get_rect()
+		if rect.size.y < 72 or not Rect2(Vector2.ZERO, content.size).encloses(rect) or buttons.any(func(other: Rect2): return rect.intersects(other)):
+			push_error("전선 메뉴 버튼 배치 오류: %s %s" % [child.text, rect])
+			Audio.quit_game(1)
+			return
+		buttons.append(rect)
 	var old_records := Game.stage_records.duplicate(true)
 	var old_stage := _selected_stage
 	var old_diff := _selected_diff
@@ -2406,10 +2304,10 @@ func _test_swipe() -> void:
 	])
 	if not page_ok or not next_ok or not back_ok or not clamp_ok or not tap_ok:
 		push_error("SWIPE TEST FAILED")
-		get_tree().quit(1)
+		Audio.quit_game(1)
 		return
 	print("SWIPE TEST OK")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _capture_chapters() -> void:
@@ -2495,7 +2393,7 @@ func _test_chapters() -> void:
 		for error in errors:
 			print("  ", error)
 		print("TEST FAIL")
-	get_tree().quit(0 if errors.is_empty() else 1)
+	Audio.quit_game(0 if errors.is_empty() else 1)
 
 
 

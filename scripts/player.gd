@@ -2079,10 +2079,6 @@ func _die() -> void:
 	died.emit()
 
 
-func prefers_manual_heart() -> bool:
-	return hp < max_hp and max_hp - hp < HEART_HEAL and hp >= max_hp * 0.3
-
-
 func pickup_experience(value: int) -> float:
 	return float(value) * float(Game.difficulty_data()["xp"]) * xp_mult + xp_fraction
 

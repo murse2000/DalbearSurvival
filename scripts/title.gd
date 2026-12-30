@@ -108,7 +108,7 @@ func _build() -> void:
 	for caption in ["이어하기 편성", "새 전투 편성"]:
 		var tab := UIKit.button(caption, Vector2(226, 46))
 		tab.position = Vector2(234 * _party_tabs.size(), -140)
-		tab.add_theme_font_size_override("font_size", 18)
+		tab.add_theme_font_size_override("font_size", 20)
 		tab.pressed.connect(_switch_party.bind(_party_tabs.size() == 1))
 		_party_tabs.append(tab)
 		_content.add_child(tab)
@@ -141,20 +141,22 @@ func _build() -> void:
 	_start_btn.add_child(_resume_clock)
 	_start_btn.grab_focus()
 	_button_row = HBoxContainer.new()
-	_button_row.position.y = 108
+	_button_row.position.y = 100
 	_button_row.add_theme_constant_override("separation", 8)
 	_content.add_child(_button_row)
 	for item in [["달곰", "heart", _open_characters], ["동료", "star", _open_companions],
 			["장비", "armor", _open_equipment], ["소환", "moon", _open_gacha],
 			["업적·수첩", "trophy", _open_journal]]:
-		var button := UIKit.button(item[0], Vector2(85, 64))
+		# 편성 카드와 같은 폭 안에서 글자가 긴 두 버튼에 여백을 더 둔다.
+		var width := 94 if item[1] in ["moon", "trophy"] else 80
+		var button := UIKit.button(item[0], Vector2(width, 72))
 		button.name = item[0]
 		button.icon = load("res://assets/art/ui/icon_%s.png" % item[1])
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
-		button.add_theme_constant_override("icon_max_width", 26)
+		button.add_theme_constant_override("icon_max_width", 28)
 		button.add_theme_constant_override("h_separation", 1)
-		button.add_theme_font_size_override("font_size", 16 if item[1] in ["moon", "trophy"] else 18)
+		button.add_theme_font_size_override("font_size", 18)
 		button.pressed.connect(item[2])
 		if item[1] == "moon":
 			_summon = button
@@ -195,7 +197,7 @@ func _build() -> void:
 
 	_new_run_btn = UIKit.button("전선 선택", Vector2(128, 42))
 	_new_run_btn.position.y = 184
-	_new_run_btn.add_theme_font_size_override("font_size", 16)
+	_new_run_btn.add_theme_font_size_override("font_size", 18)
 	_new_run_btn.pressed.connect(func():
 		if _preview_new:
 			_continue_run()
@@ -295,31 +297,35 @@ func _fit_title() -> void:
 	var footer_top := 1074.0 if portrait else (654.0 if folded else 635.0)
 	_footer.position = Vector2(0, _bg.position.y + footer_top * art_scale)
 	_footer.size = Vector2(viewport.x, (design.y - footer_top) * art_scale)
+	var below_art := bounds.end.y - _bg.get_rect().end.y
 	if folded:
 		_content.scale = Vector2.ONE * art_scale * 1.27
 		_content.position = _bg.position + Vector2(40, 670) * art_scale
 	elif portrait:
-		# 발밑의 모닥불과 편성 카드 사이에 여백을 둔다.
-		var zoom := 1.16 if _has_saved_run else 1.35
+		# 긴 커버 화면의 아래 여백을 편성 탭부터 기록까지의 영역에 배분한다.
+		var zoom := minf(1.35, 1.10 + below_art / (430.0 * art_scale)) if _has_saved_run else 1.35
 		_content.scale = Vector2.ONE * art_scale * zoom
-		var top := 140.0 if _has_saved_run else 86.0
-		_content.position = _bg.position + Vector2(360 - 230 * zoom, 752 + top * zoom) * art_scale
+		var origin := 732 + 160 * zoom if _has_saved_run else 752 + 86 * zoom
+		_content.position = _bg.position + Vector2(360 - 230 * zoom, origin) * art_scale
 	else:
 		_content.scale = Vector2.ONE * art_scale
 		_content.position = _bg.position + Vector2(92, 472) * art_scale
 	_party.position.y = 7 if folded else -86
 	_start_btn.position.x = 484 if folded else 0
-	_new_run_btn.position = Vector2(484, 116) if folded else Vector2(0, 184)
-	_continue_info.position = _new_run_btn.position + Vector2(140, -1)
-	_continue_status.position = _new_run_btn.position + Vector2(140, 21)
+	var action_height := 66 if portrait else 56
+	_new_run_btn.size.y = action_height
+	_new_run_btn.position = Vector2(484, 116) if folded else Vector2(0, 180)
+	_continue_info.position = _new_run_btn.position + Vector2(140, action_height * 0.5 - 22)
+	_continue_status.position = _continue_info.position + Vector2(0, 22)
 	# 이어하기 탭은 가로 로고 위에, 세로와 폴더블에서는 편성 카드 위에 붙인다.
 	for tab in _party_tabs:
-		tab.position.y = -50 if folded else (-140 if portrait else -452)
+		tab.size.y = action_height
+		tab.position.y = -58 if folded else (-160 if portrait else -460)
 	if folded:
 		_record_label.position = Vector2(0, -84) if _has_saved_run else Vector2(484, 111)
 		_hint_label.position = Vector2(484, 142)
 	else:
-		_record_label.position = Vector2(0, (230 if portrait else -398) if _has_saved_run else 187)
+		_record_label.position = Vector2(0, (250 if portrait else -398) if _has_saved_run else 187)
 		_hint_label.position = Vector2(0, 216)
 	_hint_label.visible = not _has_saved_run
 	var footer_scale := art_scale * 1.35 if portrait else minf(1.0, art_scale)
@@ -332,7 +338,9 @@ func _fit_title() -> void:
 		label.scale = Vector2.ONE * footer_scale
 	var left := 20.0 if portrait else 566.0
 	_domain.position = _bg.position + Vector2(left, design.y - (66 if portrait else 31)) * art_scale
-	_credits.position = _bg.position + Vector2(20, 1246) * art_scale if portrait else _domain.position + Vector2(123, 3) * art_scale
+	if portrait:
+		_domain.position.y += below_art
+	_credits.position = _domain.position + (Vector2(0, 32) if portrait else Vector2(123, 3)) * art_scale
 	_version.position = Vector2(_bg.get_rect().end.x - (_version.size.x + 20) * footer_scale, _domain.position.y)
 	if folded:
 		var baseline := bounds.end.y - 42 * art_scale
@@ -351,9 +359,14 @@ func _fit_ticker() -> void:
 			button.position = Vector2(width + 6, 2)
 			width += button.custom_minimum_size.x + 8
 		else:
-			button.position = Vector2(132 if button == _attendance else 0, 56)
-	_ticker.size.x = width
+			button.position = Vector2(132 if button == _attendance else 0, 66)
 	var zoom := minf((1.0 if stacked else 1.45) * _camp.scale.x, (bounds.size.x - 36.0) / width)
+	var portrait := bounds.size.y > bounds.size.x * 1.18
+	var height := ceili(72.0 * _camp.scale.x / zoom) if portrait and zoom > 0.0 else 54
+	_ticker.size = Vector2(width, height + 4)
+	_balances.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	for child in _ticker.get_children():
+		child.size.y = height
 	_ticker.scale = Vector2.ONE * zoom
 	_ticker.position = bounds.position + Vector2(bounds.size.x - width * zoom - 18, 14)
 
@@ -749,11 +762,11 @@ func _refresh_party(snapshot: Dictionary) -> void:
 	for state in ["hover", "pressed", "hover_pressed"]:
 		previous.add_theme_stylebox_override(state, flip.get_theme_stylebox(state))
 	_party.add_child(previous)
-	var arrow := UIKit.label("‹", 22, UIKit.CREAM, 2)
+	var arrow := UIKit.label("‹", 30, UIKit.CREAM, 2)
 	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	arrow.add_theme_stylebox_override("normal", UIKit.style(UIKit.INK, accent, 1, 0, 6))
-	UIKit.place(arrow, 3, 25, 16, 24)
+	UIKit.place(arrow, 2, 15, 20, 44)
 	previous.add_child(arrow)
 	var update_nav := func(index: int):
 		next.text = String(names[index]) + " ›"

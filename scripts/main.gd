@@ -2212,7 +2212,9 @@ func _test_enemy_projectile() -> void:
 	player.hp = player.max_hp
 	var before_spitter := Game.run_damage_taken
 	manager.spawn_enemy("spitter", player.global_position + Vector2(260, 0), false)
-	await get_tree().create_timer(3.4, true, false, true).timeout
+	# 첫 공격의 최대 대기 시간과 예고, 탄환 비행을 포함하되 두 번째 발사 전까지 확인한다.
+	manager.enemies.back().attack_cd = 2.0
+	await get_tree().create_timer(4.0, true, false, true).timeout
 	var spitter_damage := Game.run_damage_taken - before_spitter
 	print("ENEMY PROJECTILE TEST static=%.1f moving=%.1f fast=%.1f spitter=%.1f blocked=%s hp=%.1f" % [
 		static_damage, moving_damage, fast_damage, spitter_damage, blocked_ok, player.hp,

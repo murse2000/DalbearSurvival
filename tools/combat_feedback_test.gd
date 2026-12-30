@@ -21,6 +21,7 @@ func _ready() -> void:
 	manager.setup(player, self, shots, null)
 	player.setup(manager)
 	Game.running = true
+	_check_hearts()
 	_check_kills()
 	_check_volley("forest_01", 8, 12)
 	_check_volley("forest_04", 10, 12)
@@ -37,6 +38,43 @@ func _ready() -> void:
 	else:
 		push_error("COMBAT FEEDBACK TEST FAIL " + ", ".join(failures))
 	Audio.quit_game(0 if failures.is_empty() else 1)
+
+
+func _check_hearts() -> void:
+	var heart := preload("res://scripts/pickup.gd").new()
+	var target := player.global_position + heart.TARGET_OFFSET
+	add_child(heart)
+	heart.setup(player, target + Vector2(32, 0), "heart", 1, Vector2.ZERO)
+	heart.settle = 0.0
+	player.hp = player.max_hp
+	heart.restore_drop_state({"attracted": true, "landed": true})
+	heart._process(0.1)
+	if heart.dead or heart.attracted:
+		failures.append("최대 체력에서 하트 소모")
+	player.hp -= 1.0
+	for frame in 30:
+		heart._process(1.0 / 60.0)
+	if not heart.dead or player.hp != player.max_hp:
+		failures.append("체력 1 부족 시 하트 흡인")
+	heart.queue_free()
+	# 두 하트가 동시에 들어와도 먼저 도착한 하나만 소모해야 한다.
+	player.hp -= Player.HEART_HEAL
+	var drops := []
+	for side in [-1, 1]:
+		var drop := preload("res://scripts/pickup.gd").new()
+		add_child(drop)
+		drop.setup(player, target + Vector2(32 * side, 0), "heart", 1, Vector2.ZERO)
+		drop.settle = 0.0
+		drop._process(1.0 / 60.0)
+		drops.append(drop)
+	player.heal(1.0, false)
+	for frame in 30:
+		for drop in drops:
+			drop._process(1.0 / 60.0)
+	if player.hp != player.max_hp or drops[0].dead == drops[1].dead:
+		failures.append("회복 중 하트 흡인과 여분 보존")
+	for drop in drops:
+		drop.queue_free()
 
 
 func _check_music() -> void:

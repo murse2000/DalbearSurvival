@@ -29,7 +29,6 @@ var _spawn_frame := 0
 var _needs_landing := true
 var _expiry_seconds := 0
 var _partial_expiry := false
-var _manual_heart := false
 var _motion_time := 0.0
 static var _add_mat: CanvasItemMaterial
 var _earlier_gems: Array = []
@@ -127,9 +126,9 @@ func restore_drop_state(state: Dictionary) -> void:
 	_needs_landing = not state.get("landed", false)
 	if state.has("earlier_gems"):
 		_restore_group(state["earlier_gems"])
-	# 복귀 메뉴에서 전투가 멈춰 있어도 획득 범위와 소멸 시계를 먼저 표시한다.
+	# 복귀 메뉴에서 전투가 멈춰 있어도 흡인 상태와 소멸 시계를 먼저 갱신한다.
 	if kind == "heart":
-		_update_heart_attraction(player.global_position + TARGET_OFFSET)
+		_update_heart_attraction()
 	_update_expiry_warning()
 
 
@@ -162,28 +161,23 @@ func _land() -> void:
 	_needs_landing = false
 
 
-func _update_heart_attraction(target: Vector2) -> bool:
-	# 조금만 다쳤을 때는 직접 밟아 사용하고, 위급하거나 소멸 직전이면 자동으로 끌어온다.
-	var manual: bool = LIFETIME - age > EXPIRY_WARNING and player.prefers_manual_heart()
-	var magnet: bool = player.hp < player.max_hp and not manual
-	var show_range: bool = manual and global_position.distance_squared_to(target) <= player.pickup_radius * player.pickup_radius
-	if show_range != _manual_heart:
-		_manual_heart = show_range
-		queue_redraw()
-	# 다른 하트나 기술로 먼저 회복했다면 이동 중인 여분의 하트도 바닥에 남긴다.
-	if not magnet and attracted:
+func _update_heart_attraction() -> bool:
+	if player.hp < player.max_hp:
+		return true
+	# 다른 하트나 기술로 먼저 회복했다면 여분은 바닥에 남긴다.
+	if attracted:
 		attracted = false
 		velocity = Vector2.ZERO
 		_needs_landing = true
-	return magnet
+	return false
 
 
 func _process(delta: float) -> void:
 	if dead or not is_instance_valid(player) or player.dead or not Game.running:
 		return
 	var target: Vector2 = player.global_position + TARGET_OFFSET
-	var can_collect: bool = kind != "heart" or player.hp < player.max_hp
-	var magnet := kind != "heart" or _update_heart_attraction(target)
+	var magnet := kind != "heart" or _update_heart_attraction()
+	var can_collect := magnet
 	if _needs_landing and settle <= 0.0 and not attracted:
 		_land()
 	var drop_start := global_position
@@ -308,12 +302,6 @@ func _segment_in_range(start: Vector2, finish: Vector2, reach: float) -> bool:
 
 
 func _draw() -> void:
-	if _manual_heart:
-		var edge := Color.WHITE if Settings.high_contrast_enabled() else Color("ffadb4")
-		for i in 4:
-			var angle := PI * 0.5 * i
-			draw_arc(Vector2.ZERO, COLLECT_RADIUS, angle - 0.38, angle + 0.38, 6, Color("301b35"), 4.0)
-			draw_arc(Vector2.ZERO, COLLECT_RADIUS, angle - 0.38, angle + 0.38, 6, edge, 2.0)
 	if kind == "heart" and Settings.high_contrast_enabled():
 		# 중심의 하트와 소멸 시계 바깥에 회복 표식을 붙인다.
 		draw_rect(Rect2(7, -26, 15, 15), Color("301b35"))

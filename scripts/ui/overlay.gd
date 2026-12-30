@@ -135,6 +135,8 @@ func _ready() -> void:
 	root.visible = false
 	add_child(root)
 	_build()
+	for box in [cards_box, relic_box]:
+		box.minimum_size_changed.connect(_fit_card_box.bind(box))
 	for page in [levelup_root, relic_root, pause_root]:
 		var notice := UIKit.label("", 20, UIKit.CORAL, 3)
 		notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -150,6 +152,11 @@ func _ready() -> void:
 	UIFit.fit_canvas_control(root)
 	Settings.display_bounds_changed.connect(_layout_levelup)
 	_layout_levelup()
+
+
+# 줄바꿈 폭이 정해지면서 일시적으로 늘어난 카드 목록을 원래 영역에 맞춘다.
+func _fit_card_box(box: BoxContainer) -> void:
+	box.size = Vector2(640, 1194) if box.vertical else Vector2(940, 396)
 
 
 func _layout_levelup() -> void:
@@ -188,7 +195,7 @@ func _layout_levelup() -> void:
 		box.position = Vector2(320, 198) if portrait else Vector2(170, 216)
 		# 세로 모드에서는 세 장과 두 줄의 동작 버튼 사이에 터치 여백을 남긴다.
 		box.add_theme_constant_override("separation", 12 if portrait else 30)
-		box.size = Vector2(640, 1194) if portrait else Vector2(940, 396)
+		_fit_card_box(box)
 		for card in box.get_children():
 			_size_card_text(card)
 	_relic_hint.position.y = 1480 if portrait else 674
@@ -197,17 +204,17 @@ func _layout_levelup() -> void:
 		buttons.push_front(_metrics_button)
 	var two_rows := portrait and buttons.size() == 4
 	var columns := 2 if two_rows else buttons.size()
-	var width := 310 if two_rows else (202 if portrait else 170)
+	var width := 310 if two_rows else (202 if portrait else 210)
 	var spacing := 14 if portrait else 16
 	var x := 640 - (columns * (width + spacing) - spacing) * 0.5
 	for i in buttons.size():
 		var button: Button = buttons[i]
-		var y := (1430 if i < columns else 1502) if two_rows else (1450 if portrait else 622)
+		var y := (1408 if i < columns else 1494) if two_rows else (1450 if portrait else 624)
 		button.position = Vector2(x + (i % columns) * (width + spacing), y)
-		button.custom_minimum_size = Vector2(width, 64 if portrait else 40)
+		button.add_theme_font_size_override("font_size", 22 if portrait else 19)
+		button.custom_minimum_size = Vector2(width, 76 if portrait else 60)
 		button.size = button.custom_minimum_size
-		button.add_theme_font_size_override("font_size", 20 if portrait else 16)
-	levelup_hint.position.y = 1572 if two_rows else (1540 if portrait else 674)
+	levelup_hint.position.y = 1578 if two_rows else (1540 if portrait else 688)
 
 
 func set_touch_mode() -> void:
@@ -408,14 +415,14 @@ func _build() -> void:
 	var guides := HBoxContainer.new()
 	guides.add_theme_constant_override("separation", 10)
 	pv.add_child(guides)
-	_guide_button = UIKit.button("무기 진화", Vector2(180, 48))
+	_guide_button = UIKit.button("무기 진화", Vector2(180, 56))
 	_guide_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_guide_button.add_theme_font_size_override("font_size", 18)
+	_guide_button.add_theme_font_size_override("font_size", 20)
 	_guide_button.pressed.connect(_open_evolution_guide)
 	guides.add_child(_guide_button)
-	_survival_button = UIKit.button("생존 정보", Vector2(180, 48))
+	_survival_button = UIKit.button("생존 정보", Vector2(180, 56))
 	_survival_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	_survival_button.add_theme_font_size_override("font_size", 18)
+	_survival_button.add_theme_font_size_override("font_size", 20)
 	_survival_button.pressed.connect(_open_survival)
 	guides.add_child(_survival_button)
 	pause_stats = UIKit.label("", 16, UIKit.MINT)
@@ -1580,11 +1587,11 @@ func _build_evolution_guide() -> void:
 	_guide_scroll.add_child(_guide_rows)
 	var actions := HBoxContainer.new()
 	box.add_child(actions)
-	_guide_switch = UIKit.button("속성 연계", Vector2(188, 48))
+	_guide_switch = UIKit.button("속성 연계", Vector2(188, 56))
 	_guide_switch.toggle_mode = true
 	_guide_switch.pressed.connect(_toggle_guide_page)
 	actions.add_child(_guide_switch)
-	_guide_back = UIKit.button("일시정지로 돌아가기", Vector2(240, 48))
+	_guide_back = UIKit.button("일시정지로 돌아가기", Vector2(240, 56))
 	_guide_back.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_guide_back.pressed.connect(_resume)
 	actions.add_child(_guide_back)
@@ -1760,7 +1767,7 @@ func _build_survival_panel() -> void:
 	_survival_stats.add_theme_constant_override("h_separation", 10)
 	_survival_stats.add_theme_constant_override("v_separation", 8)
 	_survival_scroll.add_child(_survival_stats)
-	_survival_back = UIKit.button("일시정지로 돌아가기", Vector2(360, 50))
+	_survival_back = UIKit.button("일시정지로 돌아가기", Vector2(360, 56))
 	_survival_back.pressed.connect(_resume)
 	box.add_child(_survival_back)
 
@@ -1867,8 +1874,6 @@ func _open_survival() -> void:
 	var heart_note := "최대 체력에서는 하트를 남겨 둡니다"
 	if incoming > 0 and missing > 0.0:
 		heart_note = "%d개 흡인 중  ·  최대 회복 +%.1f" % [incoming, minf(missing, incoming * Player.HEART_HEAL)]
-	elif player.prefers_manual_heart():
-		heart_note = "직접 닿으면 +%.1f  ·  남은 %.0f초부터 자동 흡인" % [missing, HEART_DROP.EXPIRY_WARNING]
 	elif missing > 0.0:
 		heart_note = "범위 안에서 자동 흡인  ·  체력 +%.1f" % minf(missing, Player.HEART_HEAL)
 	var heart_title := "전장 하트 %d개  ·  개당 +%.0f" % [hearts, Player.HEART_HEAL]

@@ -516,6 +516,10 @@ func bind(p, m, w) -> void:
 	_refresh_skills()
 
 
+func touch_slot_height() -> float:
+	return 76.0 if root.size.x >= 820.0 else 124.0
+
+
 func _fit_ui() -> void:
 	var phys := Settings.display_bounds.size
 	var viewport := get_viewport().get_visible_rect().size
@@ -542,6 +546,9 @@ func _fit_ui() -> void:
 	var hp_y := 106.0 if portrait or vp.x < 990.0 else 66.0
 	if warning_panel != null:
 		var width := minf(720.0, vp.x - 36.0)
+		if _touch_enabled and Settings.one_handed and not portrait:
+			# 한손 모드에서 위로 올라온 궁극기가 가려지지 않도록 양옆을 비운다.
+			width = minf(width, vp.x * 0.52)
 		warning_panel.size.x = width
 		warning_panel.position = Vector2((vp.x - width) * 0.5, maxf(180.0, hp_y + 110.0))
 		warning_panel.pivot_offset = warning_panel.size * 0.5
@@ -551,7 +558,22 @@ func _fit_ui() -> void:
 		warning_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	if boss_panel != null:
 		var boss_y := (vp.y - 460.0) if portrait else (vp.y - 152.0)
-		boss_panel.position = Vector2(vp.x * 0.5 - 250.0, boss_y)
+		var boss_x := (vp.x - boss_panel.size.x) * 0.5
+		boss_panel.scale = Vector2.ONE
+		_mini_alert.position.y = -46.0
+		if _touch_enabled:
+			# 넓은 화면은 체력 안내와 일시정지 사이에, 좁은 화면은 안내 아래에 둔다.
+			boss_y = hp_y + 114.0
+			if vp.x >= 940.0:
+				boss_y = _timer_panel.get_rect().end.y + 8.0
+				boss_x = maxf(400.0, boss_x)
+				var right := vp.x * (0.85 if portrait else 0.9)
+				boss_panel.scale = Vector2.ONE * minf(1.0, (right - boss_x) / boss_panel.size.x)
+			# 중간 보스와 보스가 함께 나와도 경고 문구가 두 체력 바를 가리지 않는다.
+			_mini_alert.position.y = boss_panel.size.y + 4.0
+			var boss_bottom := boss_y + _mini_alert.get_rect().end.y * boss_panel.scale.y
+			warning_panel.position.y = maxf(warning_panel.position.y, boss_bottom + 8.0)
+		boss_panel.position = Vector2(boss_x, boss_y)
 	var bottom_y := (vp.y - 96.0) if portrait else (vp.y - 74.0)
 	if hp_panel != null:
 		hp_panel.position = Vector2(18, hp_y)
@@ -565,6 +587,12 @@ func _fit_ui() -> void:
 	if _passive_panel != null:
 		_passive_panel.position = Vector2(24.0, vp.y - 330.0) if portrait \
 			else Vector2(vp.x - 364.0, bottom_y)
+	# 터치 버튼과 별도로 화면 하단을 장비 칸에만 할당한다.
+	if _touch_enabled:
+		var stacked := vp.x < 820.0
+		var left := (vp.x - 775.0) * 0.5
+		_weapon_panel.position = Vector2((vp.x - 423.0) * 0.5 if stacked else left, vp.y - touch_slot_height() + 4)
+		_passive_panel.position = Vector2((vp.x - 340.0) * 0.5 if stacked else left + 435, vp.y - (64 if stacked else 72))
 	if _dash_root != null:
 		_dash_root.position = Vector2(slots_x + 427.0, (vp.y - 330.0) if portrait else bottom_y + 4.0)
 	if _ult_root != null:
@@ -592,6 +620,7 @@ func _refresh_input_hint() -> void:
 
 func set_touch_mode(enabled: bool) -> void:
 	_touch_enabled = enabled
+	_fit_ui()
 	_update_guide_text()
 	if _hint != null:
 		_hint.visible = not enabled and not _goal_panel.visible and _guide_action == 0
@@ -967,7 +996,8 @@ func _nearest_heart(target: Vector2) -> HEART_DROP:
 
 
 func _update_heart_hint(delta: float) -> void:
-	if not Game.running or not is_instance_valid(player) or player.dead or player.hp >= player.max_hp * 0.3:
+	if not Game.running or not is_instance_valid(player) or player.dead \
+			or (player.hp >= player.max_hp * 0.3 and player.hp < player.max_hp):
 		_heart_hint.hide()
 		_heart_marker.hide()
 		_heart_target = null
@@ -983,12 +1013,14 @@ func _update_heart_hint(delta: float) -> void:
 		_heart_marker.hide()
 		return
 	# 무적 시간과 같은 칸을 쓰지만 전장의 하트 표식은 계속 유지한다.
-	_heart_hint.visible = not _guard_label.visible
+	var full: bool = player.hp >= player.max_hp
+	_heart_hint.visible = not _guard_label.visible \
+			and (not full or target.distance_to(_heart_target.global_position) <= player.pickup_radius)
 	var tint := UIKit.MINT
-	if _heart_target.attracted:
+	if full or _heart_target.attracted:
 		_heart_marker.hide()
 		_heart_direction = Vector2.ZERO
-		_heart_hint.text = "흡인 +%d" % roundi(minf(Player.HEART_HEAL, player.max_hp - player.hp))
+		_heart_hint.text = "체력 가득" if full else "흡인 +%d" % roundi(minf(Player.HEART_HEAL, player.max_hp - player.hp))
 	else:
 		var camera: Transform2D = player.get_canvas_transform()
 		var point := camera * _heart_target.global_position

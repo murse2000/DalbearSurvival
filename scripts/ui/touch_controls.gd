@@ -10,7 +10,8 @@ var _dash_r := 52.0
 var _ult_c := Vector2(1000, 594)
 var _ult_r := 46.0
 var _pause_c := Vector2(1218, 146)
-var _pause_r := 22.0
+var _pause_r := 40.0
+var _stick_bottom := 0.0
 var _design := Vector2(1280, 720)
 var _layout_ready := false
 var _layout_size := Vector2.ZERO
@@ -185,31 +186,37 @@ func _apply_layout(vp: Vector2) -> void:
 		_joy_c = Vector2(112, _design.y - 160)
 		_joy_r = 104.0
 		_joy_k = 43.0
-		_dash_c = Vector2(_design.x - 154, _design.y - 222)
-		_dash_r = 67.0
+		_dash_c = Vector2(_design.x - 136, _design.y - 212)
+		_dash_r = 70.0
 		_ult_c = Vector2(_design.x - 292, _design.y - 230)
-		_ult_r = 59.0
-		_pause_c = Vector2(_design.x - 62, 122)
-		_pause_r = 28.0
+		_ult_r = 64.0
+		_pause_c = Vector2(_design.x - 50, 120)
+		_pause_r = 34.0
 	else:
 		_joy_c = Vector2(150, _design.y - 200)
 		_joy_r = 78.0
 		_joy_k = 32.0
 		_dash_c = _design - Vector2(160, 228)
-		_dash_r = 52.0
+		_dash_r = 58.0
 		_ult_c = _design - Vector2(298, 200)
-		_ult_r = 46.0
+		_ult_r = 54.0
 		_pause_c = Vector2(_design.x - 62, 146)
-		_pause_r = 22.0
+		_pause_r = 40.0
 	_touch_scale = Settings.joystick_scale_value()
 	_text_scale = _touch_scale * Settings.hud_scale_value() * (1.12 if portrait else 1.0)
 	_joy_r *= _touch_scale
 	_joy_k *= _touch_scale
 	_dash_r *= _touch_scale
 	_ult_r *= _touch_scale
-	# 확대된 버튼 테두리 사이에도 간격을 남긴다.
-	_ult_c.x = minf(_ult_c.x, _dash_c.x - _dash_r - _ult_r - 18.0)
-	_joy_c.x = maxf(_joy_c.x, _joy_r + 10.0)
+	# 하단 장비 칸을 조작 좌표로 변환해 버튼과 이동 중인 스틱이 덮지 않도록 한다.
+	var slots: float = _hud.touch_slot_height() * _hud.root.scale.x / _ui_scale if is_instance_valid(_hud) else 0.0
+	_stick_bottom = _design.y - slots - 16.0
+	_joy_c.x = maxf(_joy_c.x, _joy_r + 12.0)
+	_joy_c.y = minf(_joy_c.y, _stick_bottom - _joy_r)
+	_dash_c.y = minf(_dash_c.y, _stick_bottom - _dash_r - 12.0)
+	_ult_c.y = minf(_ult_c.y, _stick_bottom - _ult_r - 12.0)
+	# 두 버튼의 추가 터치 반경까지 포함해 경계를 분리한다.
+	_ult_c.x = minf(_ult_c.x, _dash_c.x - _dash_r - _ult_r - 40.0 * _touch_scale)
 	if Settings.one_handed:
 		# 대시는 엄지 안쪽에, 궁극기는 위쪽에 두고 크기 설정에 맞춰 간격을 유지한다.
 		_dash_c = _joy_c + Vector2.RIGHT * (_joy_r + _dash_r + 24.0)
@@ -326,7 +333,7 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> void:
 			_ult_down = true
 			queue_redraw()
 			get_viewport().set_input_as_handled()
-		elif _hit(pos, _pause_c, _pause_r + 12.0):
+		elif _hit(pos, _pause_c, _pause_r + 14.0):
 			_toggle_pause()
 			get_viewport().set_input_as_handled()
 		elif _move_index == -1:
@@ -430,7 +437,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			_ult_requested = player.ultimate_charge >= player.ultimate_max
 			_ult_down = true
 			get_viewport().set_input_as_handled()
-		elif _hit(pos, _pause_c, _pause_r + 12.0):
+		elif _hit(pos, _pause_c, _pause_r + 14.0):
 			_toggle_pause()
 			get_viewport().set_input_as_handled()
 		elif _mouse_move == false:
@@ -536,8 +543,8 @@ func _draw() -> void:
 		ult_ratio = clampf(player.ultimate_charge / maxf(0.01, player.ultimate_max), 0.0, 1.0)
 
 	# 터치 기준은 그대로 두고 화면 가장자리에서 그림만 안쪽으로 옮긴다.
-	var inset := Vector2.ONE * (_joy_r + 6.0)
-	var base := _joy_origin.clamp(inset, _design - inset)
+	var inset := Vector2.ONE * (_joy_r + 12.0)
+	var base := _joy_origin.clamp(inset, Vector2(_design.x - inset.x, _stick_bottom - _joy_r))
 	var knob := base + (_knob_pos - _joy_origin) * ((_joy_r - _joy_k) / _joy_r)
 	var steering := not move_vector.is_zero_approx()
 	var opacity := _stick_opacity(base) * (1.0 if steering or contrast else 0.54)
@@ -656,8 +663,8 @@ func _draw_evade_window(center: Vector2, radius: float, tint: Color) -> void:
 func _draw_pause() -> void:
 	draw_circle(_pause_c, _pause_r, Color(0.02, 0.03, 0.05, 0.58))
 	draw_arc(_pause_c, _pause_r, 0.0, TAU, 32, Color(0.82, 0.9, 1.0, 0.35), 2.0, true)
-	draw_rect(Rect2(_pause_c + Vector2(-7, -8), Vector2(4, 16)), Color(0.9, 0.94, 1.0, 0.8))
-	draw_rect(Rect2(_pause_c + Vector2(3, -8), Vector2(4, 16)), Color(0.9, 0.94, 1.0, 0.8))
+	draw_rect(Rect2(_pause_c + Vector2(-12, -14), Vector2(8, 28)), Color(0.9, 0.94, 1.0, 0.95))
+	draw_rect(Rect2(_pause_c + Vector2(4, -14), Vector2(8, 28)), Color(0.9, 0.94, 1.0, 0.95))
 
 
 func _draw_dash_arrow(center: Vector2, direction: Vector2, tint: Color) -> void:
@@ -671,7 +678,7 @@ func _draw_dash_arrow(center: Vector2, direction: Vector2, tint: Color) -> void:
 
 func _highlight_control(center: Vector2, radius: float, text: String) -> void:
 	draw_arc(center, radius + 8.0, 0.0, TAU, 64, UIKit.GOLD_L, 3.0, true)
-	var caption := center - Vector2(0, radius + 27.0)
+	var caption := Vector2(center.x, maxf(16.0, center.y - radius - 27.0))
 	draw_rect(Rect2(caption - Vector2(42, 14), Vector2(84, 28)), Color(0.04, 0.06, 0.13, 0.94))
 	_draw_center_text(text, caption, 17, UIKit.GOLD_L)
 

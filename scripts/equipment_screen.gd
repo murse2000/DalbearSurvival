@@ -64,6 +64,7 @@ var _legendary_effects: Array = []
 var _portrait := false
 var _paper_pos := PAPER_PANEL_POS
 var _inv_pos := INV_PANEL_POS
+var _inventory_scale := 1.0
 var _reloading := false
 var _best_btn: Button
 var _prefer_goal := false
@@ -140,13 +141,17 @@ func _ready() -> void:
 	Audio.set_music_volume(-18.0, 1.0)
 	Audio.set_music_pitch(1.0)
 	_portrait = _is_portrait()
+	var design := UIFit.PORTRAIT if _portrait else UIFit.DESIGN
 	if _portrait:
-		# Two 1280x720 panels stacked at 1:1 so their text keeps its design size.
+		# 긴 화면의 빈 높이만큼 인벤토리를 장착 패널 너비까지 키운다.
+		var available := Settings.display_bounds.size
+		var extra := maxf(0.0, available.y * design.x / available.x - design.y)
+		_inventory_scale = minf(PAPER_PANEL_SIZE.x / INV_PANEL_SIZE.x, 1.0 + extra / INV_PANEL_SIZE.y)
+		design.y += INV_PANEL_SIZE.y * (_inventory_scale - 1.0)
 		_paper_pos = Vector2(26, 140)
-		_inv_pos = Vector2(100, 706)
+		_inv_pos = Vector2((design.x - INV_PANEL_SIZE.x * _inventory_scale) * 0.5, 706)
 	_build()
-	UIFit.wrap_menu(self, "res://assets/art/ui/camp.png",
-		UIFit.PORTRAIT if _portrait else UIFit.DESIGN, 0.8)
+	UIFit.wrap_menu(self, "res://assets/art/ui/camp.png", design, 0.8)
 	_build_drag_layer()
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	var view := _rotation_view
@@ -295,15 +300,20 @@ func _build() -> void:
 	sub.position = Vector2(26, 92) if _portrait else Vector2(56, 98)
 	add_child(sub)
 
-	var back := UIKit.button("← 돌아가기", Vector2(164, 42))
-	back.position = Vector2(540, 22) if _portrait else Vector2(1074, 30)
-	back.add_theme_font_size_override("font_size", 18)
+	var friends_btn := UIKit.button("친구들", Vector2(144, 72))
+	friends_btn.position = Vector2(358, 12) if _portrait else Vector2(908, 8)
+	friends_btn.add_theme_font_size_override("font_size", 21)
+	friends_btn.pressed.connect(_open_characters)
+	add_child(friends_btn)
+	var back := UIKit.button("← 돌아가기", Vector2(180, 72))
+	back.position = Vector2(514, 12) if _portrait else Vector2(1064, 8)
+	back.add_theme_font_size_override("font_size", 20)
 	back.pressed.connect(_go_back)
 	add_child(back)
 
 	var shard_panel := UIKit.panel(Color(0.06, 0.09, 0.13, 0.96), UIKit.GOLD.darkened(0.45), 1)
 	if _portrait:
-		UIKit.place(shard_panel, 500, 68, 194, 36)
+		UIKit.place(shard_panel, 500, 90, 194, 36)
 	else:
 		UIKit.place(shard_panel, 916, 84, 308, 40)
 	add_child(shard_panel)
@@ -326,7 +336,7 @@ func _build() -> void:
 	_build_inventory_panel()
 
 	_message = UIKit.label("", 14, UIKit.MINT)
-	_message.position = Vector2(26, 1262) if _portrait else Vector2(36, 696)
+	_message.position = Vector2(26, _inv_pos.y + INV_PANEL_SIZE.y * _inventory_scale + 8) if _portrait else Vector2(36, 696)
 	_message.size = Vector2(668, 18) if _portrait else Vector2(1208, 20)
 	_message.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_message)
@@ -342,11 +352,6 @@ func _build_equipment_panel() -> void:
 	var title := UIKit.label("장착 장비", 22, UIKit.GOLD, 4)
 	title.position = Vector2(16, 8)
 	panel.add_child(title)
-	var friends_btn := UIKit.button("친구들", Vector2(104, 26))
-	friends_btn.position = Vector2(330, 7)
-	friends_btn.add_theme_font_size_override("font_size", 12)
-	friends_btn.pressed.connect(_open_characters)
-	panel.add_child(friends_btn)
 	_power_label = UIKit.label("", 12, UIKit.MINT)
 	_power_label.position = Vector2(466, 12)
 	_power_label.size = Vector2(186, 20)
@@ -354,7 +359,7 @@ func _build_equipment_panel() -> void:
 	panel.add_child(_power_label)
 	var hairline := ColorRect.new()
 	hairline.color = Color(0.85, 0.68, 0.35, 0.2)
-	hairline.position = Vector2(16, 34)
+	hairline.position = Vector2(16, 43)
 	hairline.size = Vector2(636, 1)
 	hairline.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	panel.add_child(hairline)
@@ -512,13 +517,13 @@ func _empty_slot_icon(slot: String) -> String:
 func _inventory_option(panel: Control, pos: Vector2, width: float, entries: Array) -> OptionButton:
 	var option := OptionButton.new()
 	option.position = pos
-	option.custom_minimum_size = Vector2(width, 26)
-	option.add_theme_font_size_override("font_size", 12)
+	option.custom_minimum_size = Vector2(width, 40)
+	option.add_theme_font_size_override("font_size", 15)
 	UIKit.apply_tab_style(option, false)
 	for entry in entries:
 		option.add_item(entry)
-	option.get_popup().add_theme_font_size_override("font_size", 16)
-	option.get_popup().add_theme_constant_override("v_separation", 14)
+	option.get_popup().add_theme_font_size_override("font_size", 18)
+	option.get_popup().add_theme_constant_override("v_separation", 20)
 	option.item_selected.connect(_on_inventory_option)
 	panel.add_child(option)
 	return option
@@ -528,43 +533,44 @@ func _build_inventory_panel() -> void:
 	var panel := UIKit.panel(Color(0.045, 0.07, 0.105, 0.95), UIKit.BORDER, 2)
 	panel.position = _inv_pos
 	panel.size = INV_PANEL_SIZE
+	panel.scale = Vector2.ONE * _inventory_scale
 	add_child(panel)
 
 	var title := UIKit.label("인벤토리", 20, UIKit.GOLD, 4)
-	title.position = Vector2(16, 8)
+	title.position = Vector2(16, 13)
 	panel.add_child(title)
-	_sort_order = _inventory_option(panel, Vector2(122, 5), 114, [
+	_sort_order = _inventory_option(panel, Vector2(114, 6), 124, [
 		"등급순", "전투력순", "레벨순", "최근 획득순"])
 	_inventory_count = UIKit.label("", 11, UIKit.MUTED)
-	_inventory_count.position = Vector2(240, 11)
+	_inventory_count.position = Vector2(242, 16)
 	_inventory_count.size = Vector2(150, 20)
 	_inventory_count.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	panel.add_child(_inventory_count)
 
-	_best_btn = UIKit.button("자동 장착", Vector2(104, 26))
-	_best_btn.position = Vector2(400, 5)
-	_best_btn.add_theme_font_size_override("font_size", 11)
+	_best_btn = UIKit.button("자동 장착", Vector2(104, 40))
+	_best_btn.position = Vector2(400, 6)
+	_best_btn.add_theme_font_size_override("font_size", 16)
 	_best_btn.pressed.connect(_on_best_pressed)
 	panel.add_child(_best_btn)
 
-	_bulk_btn = UIKit.button("일괄 분해", Vector2(98, 24))
-	_bulk_btn.position = Vector2(16, 66)
-	_bulk_btn.add_theme_font_size_override("font_size", 10)
+	_bulk_btn = UIKit.button("일괄 분해", Vector2(98, 40))
+	_bulk_btn.position = Vector2(16, 94)
+	_bulk_btn.add_theme_font_size_override("font_size", 16)
 	_bulk_btn.pressed.connect(_open_bulk_modal)
 	panel.add_child(_bulk_btn)
-	_loadout_btn = UIKit.button("로드아웃", Vector2(98, 24))
-	_loadout_btn.position = Vector2(120, 66)
-	_loadout_btn.add_theme_font_size_override("font_size", 10)
+	_loadout_btn = UIKit.button("로드아웃", Vector2(98, 40))
+	_loadout_btn.position = Vector2(120, 94)
+	_loadout_btn.add_theme_font_size_override("font_size", 16)
 	_loadout_btn.pressed.connect(_open_loadout_modal)
 	panel.add_child(_loadout_btn)
-	var recent := UIKit.button("새 장비", Vector2(112, 24))
-	recent.position = Vector2(224, 66)
-	recent.add_theme_font_size_override("font_size", 11)
+	var recent := UIKit.button("새 장비", Vector2(112, 40))
+	recent.position = Vector2(224, 94)
+	recent.add_theme_font_size_override("font_size", 15)
 	recent.toggle_mode = true
 	recent.pressed.connect(_on_filter_pressed.bind("new"))
 	panel.add_child(recent)
 	_filter_buttons["new"] = recent
-	_state_filter = _inventory_option(panel, Vector2(342, 65), 162, [
+	_state_filter = _inventory_option(panel, Vector2(342, 94), 162, [
 		"모든 상태", "잠금 장비", "강화 장비", "로드아웃 저장", "장착 중", "획득 레벨 미상", "친구 저장 전체"])
 	_friend_index = Game.remembered_gear_index()
 	# 마지막 장비를 분해한 뒤 회전해도 같은 친구가 선택되도록 순서를 고정한다.
@@ -575,37 +581,39 @@ func _build_inventory_panel() -> void:
 		_state_filter.set_item_metadata(_state_filter.item_count - 1, id)
 
 	var filters := HBoxContainer.new()
-	filters.position = Vector2(16, 38)
-	filters.size = Vector2(360, 24)
+	filters.position = Vector2(16, 50)
+	filters.size = Vector2(354, 40)
 	filters.add_theme_constant_override("separation", 6)
 	panel.add_child(filters)
 	for entry in [
-		["all", "전체", 62], ["armor", "방어", 58], ["weapon", "무기", 56],
-		["accessory", "악세", 58], ["gacha", "가챠", 62],
+		["all", "전체"], ["armor", "방어"], ["weapon", "무기"],
+		["accessory", "악세"], ["gacha", "가챠"],
 	]:
 		var key := String(entry[0])
-		var b := UIKit.button(String(entry[1]), Vector2(float(entry[2]), 24))
-		b.add_theme_font_size_override("font_size", 10)
+		var b := UIKit.button(String(entry[1]), Vector2(66, 40))
+		b.add_theme_font_size_override("font_size", 16)
 		b.toggle_mode = true
 		b.button_pressed = key == _filter
 		b.pressed.connect(_on_filter_pressed.bind(key))
 		filters.add_child(b)
 		_filter_buttons[key] = b
 
-	var legend := UIKit.label("✓ 장착  ·  ♡ 친구 저장", 9, UIKit.GOLD)
-	legend.position = Vector2(372, 40)
-	legend.size = Vector2(116, 20)
-	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var legend := UIKit.label("✓ 장착\n♡ 친구 저장", 13, UIKit.GOLD)
+	legend.clip_text = true
+	legend.position = Vector2(376, 50)
+	legend.size = Vector2(128, 40)
+	legend.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	legend.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	panel.add_child(legend)
 
 	_scroll = ScrollContainer.new()
-	_scroll.position = Vector2(20, 96)
-	_scroll.size = Vector2(448, 252)
+	_scroll.position = Vector2(16, 138)
+	_scroll.size = Vector2(488, 204)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	panel.add_child(_scroll)
 	var margin := MarginContainer.new()
-	margin.add_theme_constant_override("margin_left", 11)
+	margin.add_theme_constant_override("margin_left", 37)
 	margin.add_theme_constant_override("margin_right", 11)
 	margin.add_theme_constant_override("margin_top", 0)
 	_scroll.add_child(margin)
@@ -616,7 +624,7 @@ func _build_inventory_panel() -> void:
 	margin.add_child(_inv_grid)
 
 	_detail_panel = UIKit.panel(Color(0.06, 0.095, 0.14, 0.97), UIKit.BORDER, 2)
-	UIKit.place(_detail_panel, 16, 360, 488, 172)
+	UIKit.place(_detail_panel, 16, 348, 488, 196)
 	panel.add_child(_detail_panel)
 
 	_detail_glow = TextureRect.new()
@@ -639,23 +647,23 @@ func _build_inventory_panel() -> void:
 	_detail_panel.add_child(_detail_icon)
 
 	_detail_name = UIKit.label("", 17, UIKit.CREAM, 3)
-	UIKit.place(_detail_name, 56, 3, 230, 24)
+	UIKit.place(_detail_name, 56, 10, 230, 24)
 	_detail_name.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_detail_name.mouse_filter = Control.MOUSE_FILTER_PASS
 	_detail_panel.add_child(_detail_name)
-	_compare_btn = UIKit.button("출전 비교", Vector2(86, 26))
-	UIKit.place(_compare_btn, 292, 3, 86, 26)
-	_compare_btn.add_theme_font_size_override("font_size", 12)
+	_compare_btn = UIKit.button("출전 비교", Vector2(94, 38))
+	_compare_btn.position = Vector2(292, 3)
+	_compare_btn.add_theme_font_size_override("font_size", 15)
 	_compare_btn.pressed.connect(_review_selected)
 	_detail_panel.add_child(_compare_btn)
-	_lock_btn = UIKit.button("잠금", Vector2(84, 22))
-	UIKit.place(_lock_btn, 386, 4, 84, 22)
-	_lock_btn.add_theme_font_size_override("font_size", 10)
+	_lock_btn = UIKit.button("잠금", Vector2(88, 38))
+	_lock_btn.position = Vector2(392, 3)
+	_lock_btn.add_theme_font_size_override("font_size", 15)
 	_lock_btn.visible = false
 	_lock_btn.pressed.connect(_toggle_lock_selected)
 	_detail_panel.add_child(_lock_btn)
 	_detail_type = UIKit.label("", 10, UIKit.MUTED)
-	UIKit.place(_detail_type, 56, 26, 420, 16)
+	UIKit.place(_detail_type, 56, 42, 420, 16)
 	_detail_panel.add_child(_detail_type)
 	_detail_stats = RichTextLabel.new()
 	_detail_stats.bbcode_enabled = true
@@ -665,19 +673,19 @@ func _build_inventory_panel() -> void:
 	_detail_stats.add_theme_font_override("normal_font", load("res://assets/fonts/Galmuri11.ttf"))
 	_detail_stats.add_theme_font_size_override("normal_font_size", 10)
 	_detail_stats.add_theme_constant_override("line_separation", 0)
-	UIKit.place(_detail_stats, 56, 42, 420, 62)
+	UIKit.place(_detail_stats, 56, 58, 420, 62)
 	_detail_panel.add_child(_detail_stats)
 	_detail_weapon = UIKit.label("", 10, UIKit.GOLD)
-	UIKit.place(_detail_weapon, 56, 106, 420, 13)
+	UIKit.place(_detail_weapon, 56, 120, 420, 13)
 	_detail_panel.add_child(_detail_weapon)
 
 	_action_row = HBoxContainer.new()
-	_action_row.position = Vector2(8, 122)
-	_action_row.size = Vector2(472, 32)
+	_action_row.position = Vector2(8, 136)
+	_action_row.size = Vector2(472, 40)
 	_action_row.add_theme_constant_override("separation", 6)
 	_detail_panel.add_child(_action_row)
 	_detail_friends = UIKit.label("", 11, UIKit.MINT)
-	UIKit.place(_detail_friends, 10, 154, 468, 16)
+	UIKit.place(_detail_friends, 10, 178, 468, 16)
 	_detail_friends.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_detail_friends.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_detail_panel.add_child(_detail_friends)
@@ -692,10 +700,11 @@ func _build_utility_modals() -> void:
 	add_child(_bulk_modal)
 	var bulk_dim := UIKit.dimmer(0.76)
 	_bulk_modal.add_child(bulk_dim)
+	var center_offset := INV_PANEL_SIZE.y * (_inventory_scale - 1.0) * 0.5
 	var bw := 660.0 if _portrait else 560.0
 	var bh := 860.0 if _portrait else 610.0
 	var bp := UIKit.panel(Color(0.047, 0.075, 0.114, 0.99), UIKit.GOLD, 2)
-	bp.position = Vector2(30, 210) if _portrait else Vector2(360, 55)
+	bp.position = Vector2(30, 210 + center_offset) if _portrait else Vector2(360, 55)
 	bp.size = Vector2(bw, bh)
 	bp.mouse_filter = Control.MOUSE_FILTER_STOP
 	_bulk_modal.add_child(bp)
@@ -707,20 +716,20 @@ func _build_utility_modals() -> void:
 	_bulk_desc.size = Vector2(bw - 52, 90 if _portrait else 70)
 	_bulk_desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	bp.add_child(_bulk_desc)
-	_bulk_rare = UIKit.button("희귀 포함", Vector2(222, 48))
-	_bulk_rare.position = Vector2(26, 144)
+	_bulk_rare = UIKit.button("희귀 포함", Vector2(264, 72))
+	_bulk_rare.position = Vector2(26, 162)
 	_bulk_rare.toggle_mode = true
-	_bulk_rare.add_theme_font_size_override("font_size", 16)
+	_bulk_rare.add_theme_font_size_override("font_size", 20)
 	_bulk_rare.toggled.connect(_refresh_bulk)
 	bp.add_child(_bulk_rare)
-	_bulk_all = UIKit.button("전체 제외", Vector2(165, 48))
-	_bulk_all.position = Vector2(bw - 191, 144)
-	_bulk_all.add_theme_font_size_override("font_size", 16)
+	_bulk_all = UIKit.button("전체 제외", Vector2(196, 72))
+	_bulk_all.position = Vector2(bw - 222, 162)
+	_bulk_all.add_theme_font_size_override("font_size", 20)
 	_bulk_all.pressed.connect(_toggle_all_bulk)
 	bp.add_child(_bulk_all)
 	_bulk_scroll = ScrollContainer.new()
-	_bulk_scroll.position = Vector2(26, 206)
-	_bulk_scroll.size = Vector2(bw - 52, bh - 298)
+	_bulk_scroll.position = Vector2(26, 248)
+	_bulk_scroll.size = Vector2(bw - 52, bh - 358)
 	_bulk_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_bulk_scroll.follow_focus = true
 	bp.add_child(_bulk_scroll)
@@ -728,16 +737,16 @@ func _build_utility_modals() -> void:
 	_bulk_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_bulk_list.add_theme_constant_override("separation", 6)
 	_bulk_scroll.add_child(_bulk_list)
-	var confirm_y := bh - 72.0
-	var confirm := UIKit.button("분해 실행", Vector2(190, 50))
+	var confirm_y := bh - 94.0
+	var confirm := UIKit.button("분해 실행", Vector2(264, 72))
 	_bulk_confirm = confirm
 	confirm.position = Vector2(26, confirm_y)
-	confirm.add_theme_font_size_override("font_size", 18)
+	confirm.add_theme_font_size_override("font_size", 20)
 	confirm.pressed.connect(_review_bulk)
 	bp.add_child(confirm)
-	var cancel := UIKit.button("취소", Vector2(140, 50))
-	cancel.position = Vector2(bw - 166, confirm_y)
-	cancel.add_theme_font_size_override("font_size", 17)
+	var cancel := UIKit.button("취소", Vector2(196, 72))
+	cancel.position = Vector2(bw - 222, confirm_y)
+	cancel.add_theme_font_size_override("font_size", 20)
 	cancel.pressed.connect(func(): _bulk_modal.visible = false)
 	bp.add_child(cancel)
 
@@ -749,9 +758,9 @@ func _build_utility_modals() -> void:
 	var load_dim := UIKit.dimmer(0.76)
 	_loadout_modal.add_child(load_dim)
 	var lw := 660.0 if _portrait else 640.0
-	var lh := 520.0 if _portrait else 430.0
+	var lh := 520.0 if _portrait else 460.0
 	var lp := UIKit.panel(Color(0.047, 0.075, 0.114, 0.99), UIKit.GOLD, 2)
-	lp.position = Vector2(30, 380) if _portrait else Vector2(320, 145)
+	lp.position = Vector2(30, 380 + center_offset) if _portrait else Vector2(320, 130)
 	lp.size = Vector2(lw, lh)
 	lp.mouse_filter = Control.MOUSE_FILTER_STOP
 	_loadout_modal.add_child(lp)
@@ -775,26 +784,26 @@ func _build_utility_modals() -> void:
 		info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		lp.add_child(info)
 		_loadout_labels.append(info)
-		var save := UIKit.button("저장", Vector2(84, 50))
+		var save := UIKit.button("저장", Vector2(84, 72))
 		save.position = Vector2(lw - 338, row_y - 2)
-		save.add_theme_font_size_override("font_size", 16)
+		save.add_theme_font_size_override("font_size", 20)
 		save.pressed.connect(_review_loadout.bind(i, "save", save))
 		lp.add_child(save)
-		var load := UIKit.button("불러오기", Vector2(116, 50))
+		var load := UIKit.button("불러오기", Vector2(116, 72))
 		load.position = Vector2(lw - 244, row_y - 2)
-		load.add_theme_font_size_override("font_size", 16)
+		load.add_theme_font_size_override("font_size", 20)
 		load.pressed.connect(_review_loadout.bind(i, "apply", load))
 		lp.add_child(load)
-		var remove := UIKit.button("삭제", Vector2(92, 50))
+		var remove := UIKit.button("삭제", Vector2(92, 72))
 		remove.position = Vector2(lw - 118, row_y - 2)
-		remove.add_theme_font_size_override("font_size", 16)
+		remove.add_theme_font_size_override("font_size", 20)
 		remove.pressed.connect(_review_loadout.bind(i, "clear", remove))
 		lp.add_child(remove)
-	var close_y := (lh - 58.0)
-	var close := UIKit.button("닫기", Vector2(160, 44))
+	var close_y := lh - 94.0
+	var close := UIKit.button("닫기", Vector2(220, 72))
 	_loadout_close = close
-	close.position = Vector2((lw - 160) * 0.5, close_y)
-	close.add_theme_font_size_override("font_size", 17)
+	close.position = Vector2((lw - 220) * 0.5, close_y)
+	close.add_theme_font_size_override("font_size", 20)
 	close.pressed.connect(func(): _loadout_modal.visible = false)
 	lp.add_child(close)
 
@@ -1746,7 +1755,7 @@ func _refresh_detail() -> void:
 					b.text = "%s 해제" % label
 				var delta := _weapon_goal_delta(_selected_uid, target, is_here)
 				if delta != 0:
-					b.text += " · 재료 %+d장" % delta
+					b.text += "\n재료 %+d장" % delta
 					b.add_theme_color_override("font_color", UIKit.CORAL if delta > 0 else UIKit.MINT)
 			b.pressed.connect(_on_target_pressed.bind(_selected_uid, target, is_here))
 			_action_row.add_child(b)
@@ -1781,8 +1790,8 @@ func _refresh_detail() -> void:
 
 
 func _action_button(text: String, width: float) -> Button:
-	var b := UIKit.button(text, Vector2(width, 30))
-	b.add_theme_font_size_override("font_size", 11)
+	var b := UIKit.button(text, Vector2(width, 40))
+	b.add_theme_font_size_override("font_size", 15)
 	return b
 
 
@@ -2587,7 +2596,7 @@ func _save_capture(shot: String) -> void:
 		shot += "_portrait"
 	img.save_png(dir + "/" + shot + ".png")
 	print("CAPTURED: ", dir + "/" + shot + ".png")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _capture() -> void:
@@ -2599,7 +2608,7 @@ func _capture() -> void:
 	var shot := "equipment" + ("_portrait" if _portrait else "")
 	img.save_png(dir + "/" + shot + ".png")
 	print("CAPTURED: ", dir + "/" + shot + ".png")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _capture_detail() -> void:
@@ -2628,7 +2637,7 @@ func _capture_detail() -> void:
 	var shot := "equipment_detail" + ("_portrait" if _portrait else "")
 	img.save_png(dir + "/" + shot + ".png")
 	print("CAPTURED: ", dir + "/" + shot + ".png")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _send_button(pos: Vector2, pressed: bool) -> void:
@@ -2679,10 +2688,10 @@ func _test_scroll() -> void:
 	_refresh_all()
 	if errors.is_empty():
 		print("SCROLL TEST PASS moved=%d" % moved)
-		get_tree().quit()
+		Audio.quit_game()
 	else:
 		push_error("SCROLL TEST FAILED: %s" % str(errors))
-		get_tree().quit(1)
+		Audio.quit_game(1)
 
 
 func _send_touch(pos: Vector2, pressed: bool) -> void:
@@ -2740,10 +2749,10 @@ func _test_drag() -> void:
 	])
 	if errors.is_empty():
 		print("DRAG TEST OK")
-		get_tree().quit()
+		Audio.quit_game()
 	else:
 		push_error("DRAG TEST FAILED: %s" % str(errors))
-		get_tree().quit(1)
+		Audio.quit_game(1)
 
 
 func _test_gear_qol() -> void:
@@ -2799,7 +2808,7 @@ func _test_gear_qol() -> void:
 		for e in errors:
 			print("  ", e)
 		print("TEST FAIL")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _test_equipment() -> void:
@@ -2881,4 +2890,4 @@ func _test_equipment() -> void:
 		for error in errors:
 			push_error("EQUIPMENT TEST: " + String(error))
 		print("EQUIPMENT TEST FAILED: ", errors)
-	get_tree().quit()
+	Audio.quit_game()
