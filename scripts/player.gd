@@ -67,6 +67,8 @@ var regen := 0.0
 
 var weapon_levels := {}
 var weapon_damage := {}
+var weapon_kills := Game.run_weapon_kills
+var weapon_mastery := {}
 var target_damage := {}
 var target_damage_start := 0.0
 var skill_damage_start := 0.0
@@ -151,6 +153,9 @@ var _dash_echoes: Array[DashEcho] = []
 var _last_echo := Vector2.ZERO
 
 var _sprite: Sprite2D
+var _cape: Node2D
+var _attack_left := 0.0
+var _attack_side := 0.0
 var _face := CharacterData.Face.REST
 var _body_material := CanvasItemMaterial.new()
 var _rim: Sprite2D
@@ -224,6 +229,13 @@ func _ready() -> void:
 	# 전투 조명에 얼굴색이 묻히지 않도록 본체만 고유 색상을 유지한다.
 	_body_material.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	_sprite.material = _body_material
+	var mantle := Game.equipped_item("cape")
+	if not mantle.is_empty():
+		_cape = Node2D.new()
+		_cape.hide()
+		_cape.material = _body_material
+		_cape.draw.connect(_draw_cape.bind(EquipmentData.display_color(mantle)))
+		_sprite.add_child(_cape)
 	_strike_marks = Node2D.new()
 	_strike_marks.top_level = true
 	_strike_marks.material = _body_material
@@ -289,6 +301,7 @@ func _process(delta: float) -> void:
 		return
 	_time += delta
 	_frame_delta = delta
+	_attack_left = maxf(0.0, _attack_left - delta)
 	frame_guard = minf(delta, invuln)
 	invuln = maxf(0.0, invuln - delta)
 	_flash = maxf(0.0, _flash - delta)
@@ -626,13 +639,33 @@ func _draw_dash_gauge() -> void:
 		_dash_gauge.draw_colored_polygon(PackedVector2Array([Vector2(0, 5), Vector2(3, 8), Vector2(0, 11), Vector2(-3, 8)]), tint)
 
 
+func note_weapon_hit(target: Vector2) -> void:
+	# 광역 공격 한 번에 여러 마리를 맞혀도 몸짓은 한 번만 재생한다.
+	if _attack_left <= 0.0:
+		_attack_side = signf(target.x - global_position.x)
+		_attack_left = 0.38
+
+
+func _draw_cape(tint: Color) -> void:
+	# 시트의 등 부분에만 장비 등급 색과 금색 단추를 얹는다.
+	var ink := Color("381c31")
+	_cape.draw_rect(Rect2(-5, 6, 10, 2), ink)
+	_cape.draw_rect(Rect2(-6, 8, 12, 2), ink)
+	_cape.draw_rect(Rect2(-7, 10, 14, 3), ink)
+	_cape.draw_rect(Rect2(-4, 7, 8, 1), tint.lightened(0.2))
+	_cape.draw_rect(Rect2(-5, 8, 10, 3), tint)
+	_cape.draw_rect(Rect2(-6, 10, 12, 2), tint.darkened(0.25))
+	_cape.draw_rect(Rect2(-2, 10, 4, 2), tint)
+	_cape.draw_rect(Rect2(-1, 7, 2, 2), Color("ffe49b"))
+
+
 func _update_pose() -> void:
 	var motion := Settings.animation_scale_value()
 	var flash := Settings.flash_scale_value()
 	# 보행 시트에서 상체만 들리므로 지면을 딛는 발의 높이는 그대로 둔다.
 	var stride := absf(sin(_walk_phase * PI * 0.5)) if _moving else 0.0
 	var lift := 0.0 if _moving else sin(_time * 2.2) * 0.7
-	var lean := 0.0
+	var lean := 0.045 * sin(_walk_phase * PI * 0.5) if _moving else 0.0
 	var frame := roundi(_walk_phase) % 4
 	var shadow_factor := 1.0 - stride * 0.05
 	if dash_time > 0.0:
@@ -661,15 +694,25 @@ func _update_pose() -> void:
 	elif _cast_left > 0.0:
 		var rise := sin(PI * _cast_left / STRIKE_SPAN)
 		lift += rise * 5.0
+		lean = sin(TAU * _cast_left / STRIKE_SPAN) * 0.10
 		shadow_factor -= rise * 0.22
 		if not _moving and motion > 0.0:
 			frame = 1 if _cast_left > STRIKE_SPAN * 0.5 else 3
+	elif _attack_left > 0.2:
+		var strike := sin(PI * (_attack_left - 0.2) / 0.18)
+		lean = _attack_side * strike * 0.09
+		lift += strike * 1.5
 	_shadow.scale = _shadow_scale * lerpf(1.0, shadow_factor, motion)
 	_update_expression(motion)
 	_sprite.frame = _row * 4 + frame
 	_sprite.flip_h = _flip
 	_sprite.position.y = -18.0 - roundf(lift * motion)
 	_sprite.rotation = lean * motion
+	if _cape != null:
+		_cape.visible = _row > 0
+		_cape.show_behind_parent = _row < 3
+		_cape.position.x = roundf(-_facing.x * 7.0 - stride * _facing.x * motion)
+		_cape.position.y = -1.0 if frame in [1, 3] else 0.0
 	var alpha := 1.0
 	if invuln > 0.0 and not Settings.high_contrast_enabled():
 		alpha = lerpf(1.0, 0.82 + 0.18 * absf(sin(_time * 8.0)), flash)
@@ -693,6 +736,10 @@ func _update_expression(motion: float) -> void:
 			face = CharacterData.Face.SPARK
 		elif _heal_cue_left > 0.0:
 			face = CharacterData.Face.SMILE
+		elif hp < max_hp * 0.3 and fmod(_time, 1.6) < 0.65:
+			face = CharacterData.Face.HURT
+		elif _attack_left > 0.2:
+			face = CharacterData.Face.FOCUS
 		elif not _moving and fmod(_time, 4.0) >= 3.88:
 			face = CharacterData.Face.BLINK
 	if face != _face:
@@ -1225,6 +1272,14 @@ func restore_run_state(snap: Dictionary) -> bool:
 	weapons.clear()
 	weapon_levels.clear()
 	weapon_damage.clear()
+	weapon_mastery.clear()
+	weapon_kills.clear()
+	var saved_kills = snap.get("weapon_kills", {})
+	if saved_kills is Dictionary:
+		for id in GameData.WEAPONS:
+			var count = saved_kills.get(id)
+			if count is int and count > 0 and count <= Game.kills:
+				weapon_kills[id] = count
 	target_damage.clear()
 	var tracked_from = snap.get("target_damage_start", Game.time)
 	target_damage_start = Game.time
@@ -1408,6 +1463,7 @@ func add_weapon(id: String) -> void:
 	w.setup(self, 1)
 	weapons[id] = w
 	weapon_levels[id] = 1
+	weapon_mastery[id] = Game.mastery_level(id)
 	weapon_acquired_at[id] = Game.time
 	stats_changed.emit()
 
@@ -1462,9 +1518,7 @@ func evolve_weapon(base_id: String) -> void:
 	stats_changed.emit()
 	Game.note_evolution(evolutions.size())
 	if not _restoring:
-		FX.levelup_burst(global_position + Vector2(0, -10))
-		FX.flash(Color(1.0, 0.9, 0.6), 0.35, 0.8)
-		FX.shake(7.0, 0.5)
+		FX.evolution_burst(global_position + Vector2(0, -10), evo.color)
 		Audio.play("levelup", 0.85, -2.0)
 		Game.warning.emit("무기 진화! %s" % String(evo["name"]), 3.2)
 

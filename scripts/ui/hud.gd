@@ -88,9 +88,7 @@ var _combo_timer := 0.0
 var _combo_last_kills := 0
 var _combo_ready := false
 var _combo_label: Label
-var _combo_banner: Label
 var _combo_tw: Tween
-var _combo_banner_tw: Tween
 var _warning_id := 0
 var _warning_tw: Tween
 var _windup_labels: Array[Label] = []
@@ -262,18 +260,16 @@ func _build() -> void:
 	kills_label.size = Vector2(92, 26)
 	kills_panel.add_child(kills_label)
 
-	# combo label / milestone banner follows the bear instead of sitting at
-	# the top of the screen.
-	_combo_label = UIKit.label("", 26, UIKit.GOLD, 6)
-	_combo_label.size = Vector2(360, 40)
+	# 연속 처치 표시는 상단에 고정하고 기록 갱신 중에만 강조한다.
+	_combo_label = UIKit.label("", 18, UIKit.GOLD, 3)
 	_combo_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_combo_label.visible = false
+	_combo_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_combo_label.size = Vector2(148, 34)
+	_combo_label.pivot_offset = _combo_label.size * 0.5
+	_combo_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_combo_label.add_theme_stylebox_override("normal", UIKit.style(Color("101731e6"), UIKit.GOLD, 1, 6))
+	_combo_label.hide()
 	root.add_child(_combo_label)
-	_combo_banner = UIKit.label("", 32, UIKit.GOLD, 8)
-	_combo_banner.size = Vector2(440, 48)
-	_combo_banner.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_combo_banner.visible = false
-	root.add_child(_combo_banner)
 
 	# boss bar
 	boss_panel = UIKit.panel(Color(0.06, 0.045, 0.10, 0.94), Color(0.55, 0.32, 0.8, 0.95), 2)
@@ -473,9 +469,9 @@ func _make_weapon_slot(info: Dictionary) -> Dictionary:
 	icon.position = Vector2(9, 4)
 	icon.modulate.a = 0.13
 	p.add_child(icon)
-	var lv := UIKit.label("", 11, UIKit.GOLD, 2)
-	lv.position = Vector2(30, 29)
-	lv.size = Vector2(14, 13)
+	var lv := UIKit.label("", 17, UIKit.GOLD_L, 4)
+	lv.position = Vector2(18, 21)
+	lv.size = Vector2(26, 22)
 	lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	p.add_child(lv)
 	var accent := ColorRect.new()
@@ -573,25 +569,8 @@ func _fit_ui() -> void:
 		_dash_root.position = Vector2(slots_x + 427.0, (vp.y - 330.0) if portrait else bottom_y + 4.0)
 	if _ult_root != null:
 		_ult_root.position = Vector2(slots_x + 479.0, (vp.y - 330.0) if portrait else bottom_y + 4.0)
-	if _combo_label != null:
-		_combo_label.size = Vector2(360, 40)
-		_combo_label.pivot_offset = Vector2(180, 20)
-	if _combo_banner != null:
-		_combo_banner.size = Vector2(440, 48)
-		_combo_banner.pivot_offset = Vector2(220, 24)
-	_update_combo_anchor()
-
-
-func _update_combo_anchor() -> void:
-	if _combo_label == null or player == null or not is_instance_valid(player):
-		return
-	var screen: Vector2 = (player.get_global_transform_with_canvas().origin - root.position) / _hud_scale
-	var vp := root.size
-	var x := clampf(screen.x, 200.0, maxf(200.0, vp.x - 200.0))
-	var y := clampf(screen.y, 150.0, maxf(150.0, vp.y - 190.0))
-	_combo_label.position = Vector2(x - 180.0, y - 142.0)
-	if _combo_banner != null:
-		_combo_banner.position = Vector2(x - 220.0, maxf(0.0, y - 194.0))
+	# 좁은 화면에서는 체력바 옆으로 내려 타이머와 일시정지 버튼을 피한다.
+	_combo_label.position = Vector2(vp.x - 322.0, 25) if vp.x >= 920.0 else Vector2(374, hp_y + 8.0)
 
 
 func _on_input_device_changed() -> void:
@@ -696,33 +675,15 @@ func _update_combo_label() -> void:
 	_combo_label.visible = true
 	_combo_label.text = "%d COMBO" % _combo
 	_combo_label.add_theme_color_override("font_color", _combo_color())
-	_update_combo_anchor()
-	var pulse_scale := 1.12 if _combo < 50 else 1.22
-	_combo_label.scale = Vector2(pulse_scale, pulse_scale)
-	if _combo_tw != null and _combo_tw.is_valid():
-		_combo_tw.kill()
-	_combo_tw = create_tween()
-	_combo_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_combo_tw.tween_property(_combo_label, "scale", Vector2.ONE, 0.18).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 
 
 func _show_combo_banner(milestone: int) -> void:
-	if _combo_banner == null:
-		return
-	_combo_banner.visible = true
-	_combo_banner.text = "%d COMBO!" % milestone
-	_combo_banner.add_theme_color_override("font_color", _combo_color())
-	_update_combo_anchor()
-	_combo_banner.scale = Vector2(1.25, 1.25)
-	_combo_banner.modulate.a = 1.0
-	if _combo_banner_tw != null and _combo_banner_tw.is_valid():
-		_combo_banner_tw.kill()
-	_combo_banner_tw = create_tween()
-	_combo_banner_tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	_combo_banner_tw.set_parallel(true)
-	_combo_banner_tw.tween_property(_combo_banner, "scale", Vector2.ONE, 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	_combo_banner_tw.tween_property(_combo_banner, "modulate:a", 0.0, 0.45).set_delay(0.45)
-	_combo_banner_tw.chain().tween_callback(func(): _combo_banner.visible = false)
+	var motion := Settings.motion_scale_value()
+	if _combo_tw != null and _combo_tw.is_valid():
+		_combo_tw.kill()
+	_combo_label.scale = Vector2.ONE * (1.0 + 0.08 * motion)
+	_combo_tw = create_tween()
+	_combo_tw.tween_property(_combo_label, "scale", Vector2.ONE, 0.32).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	if player != null and is_instance_valid(player):
 		FX.combo_burst(player.global_position + Vector2(0, -8), milestone)
 
@@ -845,12 +806,15 @@ func _refresh_skills() -> void:
 			slot["icon"].texture = load(String(evo["icon"]))
 			slot["icon"].modulate.a = 1.0
 			slot["level"].text = "★"
+			slot["level"].modulate = Color.WHITE
 			slot["accent"].color = evo["color"]
 			slot["accent"].color.a = 0.9
 		else:
 			slot["icon"].texture = load(String(info["icon"]))
 			slot["icon"].modulate.a = 1.0 if lv > 0 else 0.13
-			slot["level"].text = str(lv) if lv > 0 else ""
+			var ready: bool = lv > 0 and player.remaining_evolution_materials(id) == 0
+			slot["level"].text = "↑" if ready else (str(lv) if lv > 0 else "")
+			slot["level"].modulate = UIKit.MINT if ready else Color.WHITE
 			slot["accent"].color = info["color"]
 			slot["accent"].color.a = 0.9 if lv > 0 else 0.0
 	for i in _passive_slots.size():
@@ -1318,15 +1282,12 @@ func _play_impact_warning(left_time: float, center_time: float, right_time: floa
 func tick(delta: float) -> void:
 	_time += delta
 	_update_windups(delta)
-	_update_combo_anchor()
 	if _combo_timer > 0.0:
 		_combo_timer = maxf(0.0, _combo_timer - delta)
 		if _combo_timer <= 0.0:
 			_combo = 0
 			if _combo_label != null:
 				_combo_label.visible = false
-			if _combo_banner != null:
-				_combo_banner.visible = false
 	if Game.running:
 		var st := Game.stage_data()
 		if Game.is_endless():

@@ -33,7 +33,7 @@ void fragment() {
 		if (!star_tip && (x + y <= 3.0 || (dy > 0.0 && x == 2.0))) {
 			vec2 fur_uv = (frame * cell + vec2(16.5, 11.5 - step_up)) * TEXTURE_PIXEL_SIZE;
 			vec4 paint = texture(TEXTURE, fur_uv);
-			if (expression == 1 && dy == 1.0) {
+			if ((expression == 1 || expression == 6) && dy == 1.0) {
 				paint = ink;
 			} else if (expression == 2 && (dy == x - 1.0 || dy == x)) {
 				paint = ink;
@@ -66,6 +66,10 @@ void fragment() {
 			} else if (expression == 5) {
 				if (my == 0.0 && mx <= 1.0) {
 					mouth = ink;
+				}
+			} else if (expression == 6) {
+				if (mx <= 1.0 && abs(my) + mx <= 2.0) {
+					mouth = my == 1.0 && mx == 0.0 ? tongue : ink;
 				}
 			} else if (my >= -1.0 && mx + my <= 3.0) {
 				mouth = my == 1.0 && mx <= 1.0 ? tongue : ink;

@@ -32,6 +32,7 @@ const RELIC_TIMES := RelicData.OFFER_TIMES
 
 var _relic_index := 0
 var _checkpoint_timer := 8.0
+var _pressure_timer := 0.0
 var _health_warning := 0
 var _checkpoint_retry: SceneTreeTimer
 var _checkpoint_failed := false
@@ -613,6 +614,10 @@ func _process(delta: float) -> void:
 					if is_instance_valid(enemy):
 						enemy.replay_attack_warnings()
 			_update_health_warning(ratio)
+			_pressure_timer -= delta
+			if _pressure_timer <= 0.0:
+				_pressure_timer = 0.5
+				Audio.update_pressure(manager.query_circle(player.global_position, 175.0).size(), ratio)
 		if hud != null and hud.has_method("tick"):
 			hud.tick(delta)
 		if Game.running and not _dev_mode and not get_tree().paused:

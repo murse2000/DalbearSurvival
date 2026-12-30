@@ -78,6 +78,7 @@ var end_stats: Label
 var end_record: Label
 var end_reward: Label
 var _choices: Array = []
+var _tip_choice := ""
 var _cards: Array = []
 var _pause_visible := false
 var _end_visible := false
@@ -175,7 +176,7 @@ func _layout_levelup() -> void:
 	_end_panel.scale = Vector2.ONE * (1.5 if portrait else 1.0)
 	for button in _next_button.get_parent().get_children():
 		button.custom_minimum_size.y = 96 if portrait else 58
-		button.add_theme_font_size_override("font_size", 28 if portrait else 24)
+		button.add_theme_font_size_override("font_size", 24 if portrait else 22)
 	end_record.add_theme_font_size_override("font_size", 22 if portrait else 16)
 	end_reward.add_theme_font_size_override("font_size", 22 if portrait else 14)
 	var factor := minf(1.8, vp.y / root.scale.y / 1620.0) if portrait else 1.0
@@ -185,7 +186,9 @@ func _layout_levelup() -> void:
 	for box in [cards_box, relic_box]:
 		box.vertical = portrait
 		box.position = Vector2(320, 198) if portrait else Vector2(170, 216)
-		box.size = Vector2(640, 1224) if portrait else Vector2(940, 396)
+		# 세로 모드에서는 세 장과 두 줄의 동작 버튼 사이에 터치 여백을 남긴다.
+		box.add_theme_constant_override("separation", 12 if portrait else 30)
+		box.size = Vector2(640, 1194) if portrait else Vector2(940, 396)
 		for card in box.get_children():
 			_size_card_text(card)
 	_relic_hint.position.y = 1480 if portrait else 674
@@ -234,13 +237,20 @@ func pause_after_rewards(reason: String) -> void:
 	_refresh_reward_notice()
 
 
+func _refresh_end_hints() -> void:
+	var touch: bool = player.input_device == Player.TOUCH
+	_end_key_hint.visible = not touch
+	_report_button.text = "전투 분석" if touch else "전투 분석  [R / Y]"
+	_reward_button.text = "보상 상세" if touch else "보상 상세  [T / X]"
+
+
 func _refresh_control_hints() -> void:
 	if _levelup_visible:
 		_update_levelup_buttons()
 	elif _relic_visible:
 		_refresh_relic_hint()
 	elif _end_visible:
-		_end_key_hint.visible = player.input_device != Player.TOUCH
+		_refresh_end_hints()
 	elif _pause_visible:
 		_refresh_pause_input()
 		if _settings_panel != null and _settings_panel.visible:
@@ -467,6 +477,7 @@ func _build() -> void:
 	end_panel.size = Vector2(740, 560)
 	end_root.add_child(end_panel)
 	var ev := VBoxContainer.new()
+	ev.alignment = BoxContainer.ALIGNMENT_CENTER
 	_end_summary = ev
 	_damage_report = VBoxContainer.new()
 	_damage_report.add_theme_constant_override("separation", 7)
@@ -520,7 +531,7 @@ func _build() -> void:
 	stats_row.add_theme_constant_override("separation", 20)
 	stat_center.add_child(stats_row)
 	stats_row.add_child(end_stats)
-	var report := UIKit.button("전투 분석" if _touch_mode else "전투 분석  [R / Y]", Vector2(170, 60))
+	var report := UIKit.button("전투 분석", Vector2(170, 60))
 	_report_button = report
 	report.add_theme_font_size_override("font_size", 19)
 	report.pressed.connect(_toggle_damage_report)
@@ -536,7 +547,7 @@ func _build() -> void:
 	reward_row.add_theme_constant_override("separation", 16)
 	ev.add_child(reward_row)
 	reward_row.add_child(end_reward)
-	_reward_button = UIKit.button("보상 상세" if _touch_mode else "보상 상세  [T / X]", Vector2(170, 48))
+	_reward_button = UIKit.button("보상 상세", Vector2(170, 48))
 	_reward_button.add_theme_font_size_override("font_size", 18)
 	_reward_button.pressed.connect(_toggle_rewards)
 	reward_row.add_child(_reward_button)
@@ -607,6 +618,7 @@ func show_levelup(choices: Array, previous_ids: Array = []) -> void:
 	_pressed_card = null
 	_confirm_goal_banish = -1
 	_choices = choices
+	_tip_choice = _opening_tip(choices)
 	_metrics_button.visible = choices.any(func(choice): return choice.kind in ["weapon", "evolution"])
 	_show_metrics = not previous_ids.is_empty() and _show_metrics and _metrics_button.visible
 	_pause_visible = false
@@ -853,6 +865,7 @@ func _make_card(choice: Dictionary, index: int, changed: bool) -> PanelContainer
 	v.add_child(icon_center)
 	var glow := TextureRect.new()
 	glow.texture = load("res://assets/art/fx/glow_gold.png")
+	glow.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	glow.custom_minimum_size = Vector2(100, 100)
 	glow.modulate = Color(accent.r, accent.g, accent.b, 0.2)
 	glow.stretch_mode = TextureRect.STRETCH_SCALE
@@ -1386,8 +1399,30 @@ func _blocked_by_banish(choice: Dictionary) -> String:
 	return ""
 
 
+func _opening_tip(choices: Array) -> String:
+	# 첫 세 번의 선택에서만 한 장에 이유를 덧붙인다. 진화와 사용자가 정한 목표가 우선이다.
+	if not is_instance_valid(player) or Game.upgrade_choice_level() > 4 or not player.evolution_goal.is_empty():
+		return ""
+	if choices.any(func(c): return c.kind == "evolution"):
+		return ""
+	var candidates := []
+	if player.hp < player.max_hp * 0.5:
+		candidates.append_array(["heart", "nano", "armor"])
+	if is_instance_valid(player.manager) and player.manager.query_circle(player.global_position, 105.0).size() >= 4:
+		candidates.append_array(["pulse", "blades", "satellite"])
+	for id in candidates:
+		for choice in choices:
+			if choice.get("id") == id:
+				return id
+	return ""
+
+
 func _goal_label(choice: Dictionary, caption: String) -> String:
-	return "목표  ·  " + caption if player.advances_goal(choice) else caption
+	if is_instance_valid(player) and player.advances_goal(choice):
+		return "목표  ·  " + caption
+	if not _banish_mode and not _tip_choice.is_empty() and choice.get("id") == _tip_choice:
+		return "체력 부족  ·  " + caption if choice.kind == "passive" else "포위 대응  ·  " + _weapon_role(_tip_choice, choice.level)
+	return caption
 
 
 func _set_banish_mode(on: bool) -> void:
@@ -2262,7 +2297,8 @@ func _build_rewards() -> void:
 	var victory_bonus := int(rewards.get("victory_shards", 0))
 	var boss_bonus := int(rewards.get("boss_shards", 0))
 	var defeated := int(rewards.get("boss_count", 0))
-	var base := int(rewards.get("shards", 0)) - victory_bonus - boss_bonus
+	var journal_bonus := int(rewards.get("journal_shards", 0))
+	var base := int(rewards.get("shards", 0)) - victory_bonus - boss_bonus - journal_bonus
 	var parts := PackedStringArray(["기본 +%d" % base])
 	var gear := PackedStringArray(["기본 1개"])
 	if rewards.get("victory", false):
@@ -2271,6 +2307,8 @@ func _build_rewards() -> void:
 	if defeated > 0:
 		parts.append("보스 %d마리 +%d" % [defeated, boss_bonus])
 		gear.append("보스 격파 1개")
+	if journal_bonus > 0:
+		parts.append("수첩 +%d" % journal_bonus)
 	_reward_line("조각  ·  " + "   /   ".join(parts), 16, UIKit.GOLD_L)
 	_reward_line("장비  ·  " + "  +  ".join(gear), 16, UIKit.CREAM)
 	if rewards.has("luck"):
@@ -3043,8 +3081,9 @@ func _build_damage_report() -> void:
 		rows.add_child(row)
 		row.add_child(UIKit.icon(String(info["icon"]), 32))
 		var rank := "진화" if evolved else "Lv.%d" % int(player.weapon_levels[id])
-		var title := UIKit.label("%s  %s" % [info["name"], rank], 18, UIKit.GOLD if evolved else UIKit.CREAM)
-		title.custom_minimum_size.x = 184
+		var kills := int(player.weapon_kills.get(id, 0))
+		var title := UIKit.label("%s  %s  ·  %d킬" % [info["name"], rank, kills], 16, UIKit.GOLD if evolved else UIKit.CREAM)
+		title.custom_minimum_size.x = 216
 		row.add_child(title)
 		var bar := ProgressBar.new()
 		bar.show_percentage = false
@@ -3104,6 +3143,33 @@ func _hit_direction_prefix(hit: Dictionary) -> String:
 	if not sector is int or sector < 0 or sector >= 8:
 		return ""
 	return "%s · " % DIRECTIONS[sector]
+
+
+func _celebrate() -> void:
+	var id := String(Game.selected_character)
+	var bear := Sprite2D.new()
+	bear.texture = load(CharacterData.sheet(id))
+	bear.hframes = 4
+	bear.vframes = 5
+	bear.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	bear.material = CharacterData.face_material(CharacterData.Face.SMILE)
+	bear.scale = Vector2.ONE * (68.0 / bear.get_rect().size.y)
+	bear.position = Vector2(-52, 32)
+	end_icon.add_child(bear)
+	var motion := Settings.animation_scale_value()
+	if motion <= 0.0:
+		return
+	# 각 달곰은 다른 박자와 높이로 트로피 옆에서 춤춘다.
+	var style := CharacterData.ORDER.find(id)
+	var dance := bear.create_tween().set_loops(3).set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	dance.set_speed_scale([1.0, 1.3, 0.82, 1.18, 0.93][style])
+	var turn := float([0.14, 0.28, 0.06, 0.19, 0.32][style]) * motion
+	var jump := float([12, 9, 6, 16, 4][style]) * motion
+	for side in [-1.0, 1.0]:
+		dance.tween_property(bear, "position:y", 32.0 - jump, 0.18).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		dance.parallel().tween_property(bear, "rotation", turn * side, 0.18)
+		dance.tween_property(bear, "position:y", 32.0, 0.19).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		dance.parallel().tween_property(bear, "rotation", 0.0, 0.19)
 
 
 func _show_fatal_hit(victory: bool) -> void:
@@ -3330,7 +3396,7 @@ func show_end(victory: bool, boss_killed: bool = false) -> void:
 		_easier_diff = GameData.DIFFICULTY_ORDER[rank - 1]
 	_next_button.visible = _end_has_next or not _easier_diff.is_empty()
 	if _end_has_next:
-		_next_button.text = "다음 전선 %s" % GameData.stage(next)["stage_label"]
+		_next_button.text = "다음 %s" % GameData.stage(next)["stage_label"]
 	elif not _easier_diff.is_empty():
 		_next_button.text = "%s 재도전" % GameData.difficulty(_easier_diff)["name"]
 	if not daily and not endless:
@@ -3380,6 +3446,8 @@ func show_end(victory: bool, boss_killed: bool = false) -> void:
 		end_icon.texture = load("res://assets/art/ui/icon_alien.png")
 		_end_panel.add_theme_stylebox_override("panel", UIKit.style(Color(0.047, 0.075, 0.114, 0.98), UIKit.CORAL.darkened(0.25), 2, 30))
 	_show_fatal_hit(victory)
+	if victory:
+		_celebrate()
 	if victory and not boss_killed and not endless and Game.last_rewards.has("boss_remaining"):
 		end_sub.text += "  ·  보스 체력 %d%% 남음" % Game.last_rewards.boss_remaining
 	end_stats.text = "생존 %s      Lv.%d      %d 킬" % [GameData.format_time(Game.time), Game.level, Game.kills]
@@ -3412,7 +3480,7 @@ func show_end(victory: bool, boss_killed: bool = false) -> void:
 	if daily and Game.last_rewards.get("diamond_sources", {}).has("일일 도전 첫 승리"):
 		end_reward.text += "  ·  첫 승리 ◆ %d 포함" % Game.DAILY_FIRST_DIAMONDS
 	_end_key_hint.text = "방향키 선택  ·  ENTER / A 확인  ·  ESC / B 전선 선택"
-	_end_key_hint.visible = player.input_device != Player.TOUCH
+	_refresh_end_hints()
 	if Game.settlement_pending:
 		_show_save_retry()
 	elif _end_key_hint.visible:

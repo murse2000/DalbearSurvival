@@ -37,6 +37,7 @@ var post: ShaderMaterial
 
 var _tex := {}
 var _add_mat: CanvasItemMaterial
+var unshaded := CanvasItemMaterial.new()
 var _font: Font
 
 var _shake_amp := 0.0
@@ -54,6 +55,9 @@ var _speed_lines := 0.0
 var _speed_color := Color(1.0, 0.82, 0.45)
 var _saturation := 1.0
 var _hitstop_token := 0
+var _boss_slow: Tween
+var _impact_wait := 0.0
+var _crit_wait := 0.0
 var _light_burst_count := 0
 var _flash_tween: Tween
 var _grade_tween: Tween
@@ -77,6 +81,8 @@ func _ready() -> void:
 	for key in TEX_PATHS:
 		_tex[key] = load(TEX_PATHS[key])
 	_font = load("res://assets/fonts/Galmuri11.ttf")
+	# 어두운 전장에서도 탄과 위성, 피해 숫자의 원래 색을 유지한다.
+	unshaded.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
 	_add_mat = CanvasItemMaterial.new()
 	_add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
 	Settings.changed.connect(_on_settings_changed)
@@ -111,6 +117,8 @@ func setup(cam: Camera2D, fx: Node2D, dmg: Node2D, decals: Node2D, post_mat: Sha
 
 
 func _process(delta: float) -> void:
+	_impact_wait = maxf(0.0, _impact_wait - delta)
+	_crit_wait = maxf(0.0, _crit_wait - delta)
 	if _shake_time > 0.0:
 		_shake_time = maxf(0.0, _shake_time - delta)
 	_ab = maxf(0.0, _ab - delta * 0.055)
@@ -166,6 +174,10 @@ func teardown() -> void:
 		_flash_tween.kill()
 	if _grade_tween != null and _grade_tween.is_valid():
 		_grade_tween.kill()
+	if _boss_slow != null and _boss_slow.is_valid():
+		_boss_slow.kill()
+	_impact_wait = 0.0
+	_crit_wait = 0.0
 	_hitstop_token += 1
 	Engine.time_scale = 1.0
 
@@ -257,7 +269,8 @@ func rune(pos: Vector2, color: Color, radius: float, dur: float = 0.7, alpha: fl
 
 func particles(pos: Vector2, key: String, color: Color, amount: int, lifetime: float,
 		speed_min: float, speed_max: float, size: float, spread: float = 180.0,
-		gravity: Vector2 = Vector2.ZERO, additive: bool = true, spin: float = 0.0) -> void:
+		gravity: Vector2 = Vector2.ZERO, additive: bool = true, spin: float = 0.0,
+		direction: Vector2 = Vector2.UP) -> void:
 	if fx_root == null or not is_instance_valid(fx_root) or fx_root.get_child_count() > _fx_cap():
 		return
 	var p := CPUParticles2D.new()
@@ -269,7 +282,7 @@ func particles(pos: Vector2, key: String, color: Color, amount: int, lifetime: f
 	p.explosiveness = 0.92
 	p.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE
 	p.emission_sphere_radius = 5.0
-	p.direction = Vector2.UP
+	p.direction = direction
 	p.spread = spread
 	p.initial_velocity_min = speed_min
 	p.initial_velocity_max = speed_max
@@ -412,9 +425,15 @@ func light_burst(pos: Vector2, color: Color, light_range: float = 180.0,
 
 
 func hitstop(duration: float = 0.055, scale: float = 0.08) -> void:
+	var motion := Settings.animation_scale_value()
+	if motion <= 0.0 or (_boss_slow != null and _boss_slow.is_valid()):
+		return
+	if _impact_wait > 0.0 and duration < 0.05:
+		return
+	_impact_wait = 0.42
 	_hitstop_token += 1
 	var token := _hitstop_token
-	Engine.time_scale = scale
+	Engine.time_scale = lerpf(1.0, scale, motion)
 	await get_tree().create_timer(duration, true, false, true).timeout
 	if token == _hitstop_token:
 		Engine.time_scale = 1.0
@@ -515,6 +534,7 @@ func damage_number(pos: Vector2, amount: float, color: Color, crit: bool = false
 			_important_count += 1
 		_number_count += 1
 	var l := Label.new()
+	l.material = unshaded
 	l.text = ("-%d" % roundi(amount)) if incoming else ("%d%s" % [roundi(amount), "!" if crit else ""])
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -556,6 +576,7 @@ func float_text(pos: Vector2, text: String, color: Color, size: int = 20) -> voi
 	if damage_root == null or not is_instance_valid(damage_root):
 		return
 	var l := Label.new()
+	l.material = unshaded
 	l.text = text
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.size = Vector2(220, 30)
@@ -577,35 +598,44 @@ func float_text(pos: Vector2, text: String, color: Color, size: int = 20) -> voi
 
 
 func crit_burst(pos: Vector2, amount: float = 0.0) -> void:
+	# 한 공격이 여러 마리에게 적중해도 전체 화면 연출과 효과음은 한 번만 재생한다.
+	if _crit_wait > 0.0:
+		return
+	_crit_wait = 0.32
 	var red := Color(1.0, 0.08, 0.13)
 	var hot := Color(1.0, 0.52, 0.22)
-	ring(pos, red, 62.0, 0.42, "ring")
-	ring(pos, hot, 112.0, 0.52, "halo")
-	rune(pos, red, 92.0, 0.55, 0.7)
-	particles(pos, "star", red, 22, 0.55, 100, 360, 0.38, 180, Vector2(0, 110), true, 460)
-	_fade_sprite(pos, "flare", red, 0.75, 1.9, 0.3)
-	flash(Color(1.0, 0.06, 0.10), 0.12, 0.22)
-	grade(Color(1.0, 0.08, 0.12), 0.16, 0.55)
-	light_burst(pos, red, 280.0, 2.5, 0.4)
-	screen_shock(0.34, 0.025, 0.24, red)
-	shake(5.5, 0.22)
-	float_text(pos + Vector2(0, -38), "CRIT!", hot, 32)
+	ring(pos, hot, 48.0, 0.26, "halo")
+	_fade_sprite(pos, "star4", hot, 0.65, 1.3, 0.24)
+	light_burst(pos, red, 150.0, 1.8, 0.24)
+	shake(3.0, 0.14)
 	if amount >= 20.0:
 		hitstop(0.025, 0.18)
-	Audio.play("hit", 0.72, -1.0)
+	Audio.play("critical", _rng.randf_range(0.97, 1.04), -5.0)
 
 
-func hit(pos: Vector2, color: Color, crit: bool = false) -> void:
+func hit(pos: Vector2, color: Color, crit: bool = false, amount := 0.0,
+		direction := Vector2.ZERO, mastery := 0) -> void:
 	if fx_root == null:
 		return
-	# When the pool is already busy, keep the cheap flare and skip the
-	# particle burst for ordinary hits. Critical hits always burst.
+	var heavy := amount >= 120.0
+	var motion := Settings.animation_scale_value()
+	var axis := Vector2.UP if direction.is_zero_approx() else direction
+	# 파편은 타격 방향을 따르고 숙련 외형은 기존 파티클 예산 안에서 교체한다.
 	if crit or fx_root.get_child_count() < _fx_cap() * 3 / 4:
-		particles(pos, "star", color, 4 if not crit else 8, 0.3, 50, 150, 0.24, 180, Vector2(0, 90), true, 300)
+		var key := "star4" if mastery > 0 else "star"
+		particles(pos, key, color, 8 if crit or heavy else 4, 0.3, 50 * motion, 175 * motion,
+				0.28, 58.0, Vector2(0, 90) * motion, true, 300 * motion, axis)
+		if mastery >= 2 and motion > 0.0:
+			for side in [-1, 1]:
+				slash(pos + axis.orthogonal() * side * 4.0, axis.angle(), color, 0.20)
+		if mastery >= 3:
+			_fade_sprite(pos, "star4", Color("ffe58a"), 0.6, 0.9, 0.22)
 	_fade_sprite(pos, "flare", color, 0.25 if not crit else 0.4, 0.5, 0.12)
 	if crit:
-		ring(pos, Color(1.0, 0.1, 0.14), 38, 0.3, "halo")
-		crit_burst(pos)
+		crit_burst(pos, amount)
+	elif heavy and _impact_wait <= 0.0 and motion > 0.0:
+		punch(0.025)
+		hitstop(0.024, 0.3)
 
 
 func muzzle(pos: Vector2, angle: float, color: Color) -> void:
@@ -826,6 +856,21 @@ func levelup_burst(pos: Vector2) -> void:
 	grade(Color(1.0, 0.75, 0.35), 0.16, 1.0)
 
 
+func evolution_burst(pos: Vector2, tint: Color) -> void:
+	if fx_root == null:
+		return
+	rune(pos, tint, 115.0, 0.7)
+	ring(pos, tint, 175.0, 0.65, "halo")
+	particles(pos, "star4", tint.lightened(0.3), 25, 0.8, 70, 230, 0.38, 180, Vector2.ZERO, true, 240)
+	if Settings.animation_scale_value() > 0.0:
+		for i in 5:
+			var angle := TAU * i / 5.0
+			slash(pos + Vector2.from_angle(angle) * 48.0, angle + PI * 0.5, tint, 0.58)
+	flash(tint, 0.30, 0.62)
+	screen_shock(0.65, 0.045, 0.55, tint)
+	shake(7.0, 0.5)
+
+
 func boss_spawn(pos: Vector2) -> void:
 	if fx_root == null:
 		return
@@ -863,23 +908,22 @@ func boss_death(pos: Vector2) -> void:
 func _boss_death_sequence(pos: Vector2) -> void:
 	if fx_root == null:
 		return
-	var slow := create_tween()
-	slow.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	slow.tween_property(Engine, "time_scale", 0.45, 0.08)
-	slow.tween_interval(0.55)
-	slow.tween_property(Engine, "time_scale", 1.0, 0.25)
-	for i in 10:
-		if not is_inside_tree() or fx_root == null or not is_instance_valid(fx_root):
-			break
-		var offset := Vector2(_rng.randf_range(-70, 70), _rng.randf_range(-60, 50))
-		enemy_death(pos + offset, Color(1.0, 0.6 - i * 0.03, 0.25 + i * 0.04), true)
-		light_burst(pos + offset, Color(1.0, 0.62, 0.28), 230.0, 1.8, 0.55)
-		flash(Color(1.0, 0.75, 0.4), 0.22, 0.35)
-		shake(8.0, 0.3)
-		await get_tree().create_timer(0.13, true, false, false).timeout
+	# 연속 폭발의 타격 정지가 감속을 덮어쓰지 않도록 실제 시간 기준으로 한 번만 제어한다.
+	_hitstop_token += 1
 	Engine.time_scale = 1.0
-	if fx_root == null:
-		return
+	_boss_slow = create_tween().set_ignore_time_scale(true)
+	_boss_slow.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_boss_slow.tween_property(Engine, "time_scale", lerpf(1.0, 0.35, Settings.animation_scale_value()), 0.08)
+	_boss_slow.tween_interval(0.38)
+	_boss_slow.tween_property(Engine, "time_scale", 1.0, 0.26)
+	var battle := fx_root
+	for i in 6:
+		var offset := Vector2(_rng.randf_range(-70, 70), _rng.randf_range(-60, 50))
+		enemy_death(pos + offset, Color(1.0, 0.6 - i * 0.05, 0.25 + i * 0.06))
+		light_burst(pos + offset, Color(1.0, 0.62, 0.28), 230.0, 1.8, 0.55)
+		await get_tree().create_timer(0.12, true, false, true).timeout
+		if not is_instance_valid(battle) or battle != fx_root:
+			return
 	flash(Color(1.0, 1.0, 0.92), 0.9, 1.2)
 	ring(pos, Color(1.0, 0.9, 0.6), 520, 1.4)
 	particles(pos, "star", Color(1.0, 0.85, 0.5), 90, 2.0, 100, 480, 0.45, 180, Vector2(0, 120), true, 500)

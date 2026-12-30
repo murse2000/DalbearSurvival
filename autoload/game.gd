@@ -24,6 +24,7 @@ const RESTORE_MARKER := "user://dalbear_restore.pending"
 const RESTORE_FILES := [SAVE_PATH, RUN_SAVE_PATH, SAVE_PATH + ".bak", RUN_SAVE_PATH + ".bak"]
 const RUN_SAVE_VERSION := 1
 const PROFILE_VERSION := 1
+const Journal := preload("res://scripts/field_journal.gd")
 const MAIN_SCENE := "res://scenes/main.tscn"
 const TITLE_SCENE := "res://scenes/title.tscn"
 const STAGE_SELECT_SCENE := "res://scenes/stage_select.tscn"
@@ -45,6 +46,9 @@ var level := 1
 var xp := 0
 var xp_need := 12
 var kills := 0
+var run_species := {}
+var run_weapon_kills := {}
+var journal := Journal.new()
 var pending_levelups := 0
 var levelup_open := false
 var rerolls := 2
@@ -401,6 +405,8 @@ func _reset() -> void:
 	xp = 0
 	xp_need = GameData.xp_requirement(1)
 	kills = 0
+	run_species.clear()
+	run_weapon_kills.clear()
 	pending_levelups = 0
 	levelup_open = false
 	rerolls = starting_rerolls()
@@ -479,6 +485,7 @@ func _checkpoint_config(p, reward_ids: Array) -> ConfigFile:
 	cfg.set_value("meta", "xp", xp)
 	cfg.set_value("meta", "xp_need", xp_need)
 	cfg.set_value("meta", "kills", kills)
+	cfg.set_value("meta", "species", run_species.duplicate())
 	cfg.set_value("meta", "mode", mode)
 	cfg.set_value("meta", "daily_info", daily_info.duplicate(true))
 	cfg.set_value("meta", "run_hp_mult", run_hp_mult)
@@ -516,6 +523,7 @@ func _checkpoint_config(p, reward_ids: Array) -> ConfigFile:
 	cfg.set_value("player", "invuln", float(p.invuln))
 	cfg.set_value("player", "weapon_levels", weapon_levels.duplicate(true))
 	cfg.set_value("player", "weapon_damage", p.weapon_damage.duplicate())
+	cfg.set_value("player", "weapon_kills", p.weapon_kills.duplicate())
 	cfg.set_value("player", "target_damage", p.target_damage.duplicate(true))
 	cfg.set_value("player", "target_damage_start", p.target_damage_start)
 	cfg.set_value("player", "synergy_totals", p.synergy_totals.duplicate(true))
@@ -622,6 +630,8 @@ func usable_profile(cfg: ConfigFile) -> bool:
 			return false
 		if not cfg.get_value(field[0], field[1], {}) is Dictionary:
 			return false
+	if cfg.has_section_key("progress", "journal") and not Journal.valid(cfg.get_value("progress", "journal")):
+		return false
 	if current and not cfg.has_section_key("equipment", "inventory"):
 		return false
 	var items = cfg.get_value("equipment", "inventory", [])
@@ -704,6 +714,7 @@ func decode_checkpoint_for_profile(cfg: ConfigFile, expected_serial: int) -> Dic
 			"selected_character": char_id,
 			"time": checkpoint_time,
 			"battle_music": cfg.get_value("meta", "battle_music", {}),
+			"species": Journal.counters(cfg.get_value("meta", "species", {})),
 			"reward_ids": reward_ids if reward_ids is Array else [],
 			"run_damage_taken": maxf(0.0, float(cfg.get_value("meta", "run_damage_taken", 0.0))),
 			"achievement_bonus": maxi(0, int(cfg.get_value("meta", "achievement_bonus", 0))),
@@ -740,6 +751,7 @@ func decode_checkpoint_for_profile(cfg: ConfigFile, expected_serial: int) -> Dic
 			"invuln": float(cfg.get_value("player", "invuln", 0.0)),
 			"weapon_levels": weapon_levels,
 			"weapon_damage": cfg.get_value("player", "weapon_damage", {}),
+			"weapon_kills": Journal.counters(cfg.get_value("player", "weapon_kills", {}), GameData.WEAPONS),
 			"target_damage": cfg.get_value("player", "target_damage", {}),
 			"target_damage_start": cfg.get_value("player", "target_damage_start", checkpoint_time),
 			"synergy_totals": cfg.get_value("player", "synergy_totals", {}),
@@ -893,6 +905,8 @@ func _apply_run_meta(meta: Dictionary) -> void:
 	xp = maxi(0, int(meta.get("xp", 0)))
 	xp_need = GameData.xp_requirement(level)
 	kills = maxi(0, int(meta.get("kills", 0)))
+	run_species = meta.get("species", {}).duplicate()
+	run_weapon_kills.clear()
 	pending_levelups = maxi(0, int(meta.get("pending_levelups", 0)))
 	levelup_open = pending_levelups > 0
 	# 출전 후 장비를 바꿔도 저장된 잔여 횟수는 유지하며 새 보너스를 추가하지 않는다.
@@ -1600,17 +1614,27 @@ func run_shards(multiplier: float, victory: bool, defeated: int) -> int:
 
 
 func run_reward_preview(victory: bool, defeated: int) -> Dictionary:
+	return _reward_breakdown(victory, defeated, weekly_records if weekly_key == current_week_key() else {})
+
+
+func _reward_breakdown(victory: bool, defeated: int, week: Dictionary) -> Dictionary:
 	var profile := reward_profile(stage_id, difficulty_id, victory, defeated)
 	var multiplier := float(profile["shard_mult"])
 	# 이미 반올림한 합계의 차이로 각 보너스를 구해 표시 합계와 지급액을 맞춘다.
 	var participation := run_shards(multiplier, false, 0)
 	var base_shards := run_shards(multiplier, victory, 0)
 	var total_shards := run_shards(multiplier, victory, defeated)
+	var weekly_goal := not bool(week.get("journal_claimed", false)) and int(week.get("kills", 0)) + kills >= Journal.WEEKLY_KILLS
+	var journal_shards := Journal.WEEKLY_SHARDS if weekly_goal else 0
+	if victory and is_daily() and daily_reward_available(daily_run_key()):
+		journal_shards += Journal.DAILY_SHARDS
 	return {
 		"luck": profile["luck"],
 		"drop_level": int(profile["drop_level"]),
 		"drop_count": profile["drop_count"],
-		"shards": total_shards,
+		"shards": total_shards + journal_shards,
+		"journal_shards": journal_shards,
+		"weekly_goal": weekly_goal,
 		"victory_shards": base_shards - participation,
 		"boss_shards": total_shards - base_shards,
 		"boss_count": defeated,
@@ -1621,7 +1645,9 @@ func run_reward_preview(victory: bool, defeated: int) -> Dictionary:
 
 func _prepare_run_rewards(victory: bool, boss_killed: bool) -> void:
 	var defeated := endless_boss_kills if is_endless() else int(boss_killed)
-	var rewards := run_reward_preview(victory, defeated)
+	var rewards := _reward_breakdown(victory, defeated, weekly_records)
+	if rewards.weekly_goal:
+		weekly_records["journal_claimed"] = true
 	var drops: Array = []
 	for i in int(rewards["drop_count"]):
 		var rarity_id := EquipmentData.roll_rarity(rewards["luck"])
@@ -2445,10 +2471,24 @@ func close_characters() -> void:
 
 
 
-func add_kill() -> void:
+func bond_level(id: String) -> int:
+	return Journal.rank_for(journal.bonds.get(id, 0), Journal.BOND)
+
+
+func mastery_level(id: String) -> int:
+	return Journal.rank_for(journal.weapons.get(id, 0), Journal.MASTERY)
+
+
+func journal_count() -> int:
+	return journal.species.size()
+
+
+func add_kill(kind: String = "") -> void:
 	if not running:
 		return
 	kills += 1
+	if not kind.is_empty():
+		run_species[kind] = int(run_species.get(kind, 0)) + 1
 	stats["total_kills"] = int(stats.get("total_kills", 0)) + 1
 	kills_changed.emit(kills)
 	_check_achievements()
@@ -2500,18 +2540,21 @@ func end_run(victory: bool, boss_killed: bool = false) -> void:
 	var first_daily_clear := false
 	var endless_was_locked := victory and is_chapter_boss_stage() and not is_endless_unlocked()
 	ensure_week()
+	# 정산 도중 주가 바뀌어도 지급 기록과 처치 수는 같은 주에 남긴다.
+	var result_week := weekly_key
+	_prepare_run_rewards(victory and not is_endless(), boss_killed)
 	if mode == "endless":
 		record_endless_result(survived, level, kills)
-		record_weekly_endless(stage_id, survived, level, kills)
+		record_weekly_endless(stage_id, survived, level, kills, result_week)
 	elif mode == "daily":
 		first_daily_clear = record_daily_result(survived, level, kills, victory)
-		record_weekly_daily(survived, kills, victory)
+		record_weekly_daily(survived, kills, victory, result_week)
 		record["best_time"] = maxf(float(record["best_time"]), survived)
 		record["best_level"] = maxi(int(record["best_level"]), level)
 		record["best_kills"] = maxi(int(record["best_kills"]), kills)
 	else:
 		record_stage_result(stage_id, difficulty_id, victory, boss_killed, survived, level, kills)
-		record_weekly_campaign(stage_id, difficulty_id, survived, level, kills, victory)
+		record_weekly_campaign(stage_id, difficulty_id, survived, level, kills, victory, result_week)
 		if victory:
 			record["victory"] = true
 		record["best_time"] = maxf(float(record["best_time"]), survived)
@@ -2541,11 +2584,13 @@ func end_run(victory: bool, boss_killed: bool = false) -> void:
 			var reward: Dictionary = GameData.chapter_boss_data(chapter).get("reward", {})
 			chapter_reward_line = GameData.reward_text(reward)
 			bonuses["챕터 첫 격파"] = CHAPTER_BOSS_DIAMONDS
+	var journal_bonus := journal.settle(victory, daily_run_key() if is_daily() else daily_key())
+	if journal_bonus > 0:
+		bonuses["탐사 수첩"] = journal_bonus
 	var bonus_total := 0
 	for amount in bonuses.values():
 		bonus_total += int(amount)
 	diamonds += bonus_total
-	_prepare_run_rewards(victory and not is_endless(), boss_killed)
 	if boss_remaining > 0:
 		last_rewards["boss_remaining"] = boss_remaining
 	if new_endless_best:
@@ -2633,8 +2678,9 @@ func weekly_seconds_left() -> int:
 	return WEEK_SECONDS - posmod(_weekly_clock(), WEEK_SECONDS)
 
 
-func ensure_week() -> void:
-	var key := current_week_key()
+func ensure_week(key: String = "") -> void:
+	if key.is_empty():
+		key = current_week_key()
 	if weekly_key == key and not weekly_records.is_empty():
 		return
 	weekly_key = key
@@ -2650,8 +2696,8 @@ func ensure_week() -> void:
 
 
 func record_weekly_campaign(stage: String, diff: String, survived: float,
-		lv: int, kill_count: int, victory: bool) -> void:
-	ensure_week()
+		lv: int, kill_count: int, victory: bool, result_week: String = "") -> void:
+	ensure_week(result_week)
 	var rec: Dictionary = weekly_records["campaign"]
 	if survived > float(rec.get("best_time", 0.0)) \
 			or (is_equal_approx(survived, float(rec.get("best_time", 0.0))) \
@@ -2668,8 +2714,8 @@ func record_weekly_campaign(stage: String, diff: String, survived: float,
 	weekly_records["kills"] = int(weekly_records.get("kills", 0)) + kill_count
 
 
-func record_weekly_endless(stage: String, survived: float, lv: int, kill_count: int) -> void:
-	ensure_week()
+func record_weekly_endless(stage: String, survived: float, lv: int, kill_count: int, result_week: String = "") -> void:
+	ensure_week(result_week)
 	var rec: Dictionary = weekly_records["endless"]
 	if survived > float(rec.get("best_time", 0.0)) \
 			or (is_equal_approx(survived, float(rec.get("best_time", 0.0))) \
@@ -2683,8 +2729,8 @@ func record_weekly_endless(stage: String, survived: float, lv: int, kill_count: 
 	weekly_records["kills"] = int(weekly_records.get("kills", 0)) + kill_count
 
 
-func record_weekly_daily(survived: float, kill_count: int, victory: bool) -> void:
-	ensure_week()
+func record_weekly_daily(survived: float, kill_count: int, victory: bool, result_week: String = "") -> void:
+	ensure_week(result_week)
 	var rec: Dictionary = weekly_records["daily"]
 	rec["best_time"] = maxf(float(rec.get("best_time", 0.0)), survived)
 	rec["best_kills"] = maxi(int(rec.get("best_kills", 0)), kill_count)
@@ -2894,6 +2940,7 @@ func save_settings() -> bool:
 	cfg.set_value("records", "endless", endless_records)
 	cfg.set_value("records", "daily", daily_records)
 	cfg.set_value("progress", "stats", stats)
+	cfg.set_value("progress", "journal", journal.snapshot())
 	cfg.set_value("progress", "achievements", achievements)
 	cfg.set_value("progress", "chapter_rewards", chapter_rewards)
 	cfg.set_value("altar", "levels", altar_levels)
@@ -3001,6 +3048,7 @@ func load_record() -> void:
 		daily_records = daily
 	# 예전 계정에 없는 통계는 현재 기기의 업적 조건으로 이어받지 않는다.
 	stats = INITIAL_STATS.duplicate()
+	journal.restore(cfg.get_value("progress", "journal", {}))
 	var loaded_stats = cfg.get_value("progress", "stats", {})
 	if loaded_stats is Dictionary:
 		for key in loaded_stats:

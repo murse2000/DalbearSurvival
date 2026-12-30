@@ -30,6 +30,10 @@ var ultimate_note := ""
 
 var _font: Font
 var _move_index := -1
+var _dash_glow := 0.0
+var _ult_glow := 0.0
+var _dash_was_ready := true
+var _ult_was_ready := true
 var _next_move_index := -1
 var _next_origin := Vector2.ZERO
 var _next_position := Vector2.ZERO
@@ -135,7 +139,7 @@ func consume_ultimate() -> bool:
 	return value
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if not active:
 		visible = false
 		return
@@ -148,6 +152,13 @@ func _process(_delta: float) -> void:
 		if not should_show:
 			_reset()
 	if visible:
+		if is_instance_valid(player):
+			var dash_ready: bool = player.dash_cd <= 0.0
+			var ult_ready: bool = player.ultimate_charge >= player.ultimate_max
+			_dash_glow = 0.36 if dash_ready and not _dash_was_ready else maxf(0, _dash_glow - delta)
+			_ult_glow = 0.36 if ult_ready and not _ult_was_ready else maxf(0, _ult_glow - delta)
+			_dash_was_ready = dash_ready
+			_ult_was_ready = ult_ready
 		queue_redraw()
 
 
@@ -528,9 +539,10 @@ func _draw() -> void:
 	var inset := Vector2.ONE * (_joy_r + 6.0)
 	var base := _joy_origin.clamp(inset, _design - inset)
 	var knob := base + (_knob_pos - _joy_origin) * ((_joy_r - _joy_k) / _joy_r)
-	var opacity := _stick_opacity(base)
+	var steering := not move_vector.is_zero_approx()
+	var opacity := _stick_opacity(base) * (1.0 if steering or contrast else 0.54)
 	draw_circle(base, _joy_r, Color(0.012, 0.025, 0.045, 0.58 * opacity))
-	draw_arc(base, _joy_r, 0.0, TAU, 64, Color.WHITE if contrast else Color(0.82, 0.9, 1.0, 0.34), 2.0, true)
+	draw_arc(base, _joy_r, 0.0, TAU, 64, Color(1, 1, 1, opacity) if contrast else Color(0.82, 0.9, 1.0, 0.52 * opacity), 2.0, true)
 	draw_arc(base, _joy_r - 10.0, 0.0, TAU, 64, Color(0.82, 0.9, 1.0, 0.14 * opacity), 1.0, true)
 	for i in 4:
 		var a := TAU * float(i) / 4.0 + PI * 0.25
@@ -539,7 +551,11 @@ func _draw() -> void:
 		draw_line(p1, p2, Color(0.82, 0.9, 1.0, 0.22 * opacity), 1.0, true)
 	draw_circle(knob, _joy_k, Color(0.82, 0.94, 1.0, 0.18 * opacity))
 	draw_circle(knob, _joy_k - 4.0, Color(0.82, 0.94, 1.0, 0.42 * opacity))
-	draw_arc(knob, _joy_k - 4.0, 0.0, TAU, 32, Color.WHITE if contrast else Color(1, 1, 1, 0.45), 2.0, true)
+	draw_arc(knob, _joy_k - 4.0, 0.0, TAU, 32, Color(1, 1, 1, opacity if contrast else 0.58 * opacity), 2.0, true)
+	if steering:
+		var direction := move_vector.angle()
+		draw_arc(base, _joy_r - 3.0, direction - 0.48, direction + 0.48, 20,
+			Color(Color.WHITE if contrast else UIKit.MINT, opacity), 5.0, true)
 	if queued_dash or _dash_requested:
 		var aim: Vector2 = player.queued_dash_direction(move_vector) if queued_dash else _dash_direction
 		if aim.is_zero_approx():
@@ -579,7 +595,7 @@ func _draw() -> void:
 		Rect2(dash_center - dash_size * 0.5, dash_size), false, Color.WHITE if ready_dash or can_queue else Color.GRAY)
 	if not caption.is_empty():
 		_draw_center_text(caption, _dash_c + Vector2(0, _dash_r * 0.46),
-			maxi(11, int(round(13.0 * _text_scale))), dash_color if can_queue or timing else Color.WHITE)
+			maxi(12, roundi((19.0 if caption.length() <= 3 else 14.0) * _text_scale)), dash_color if can_queue or timing else Color.WHITE)
 
 	# Ultimate
 	var ult_ready := ult_ratio >= 1.0
@@ -606,8 +622,12 @@ func _draw() -> void:
 		if _ult_down or remaining <= 5:
 			charge = "%d킬 남음" % remaining
 	_draw_center_text(charge, _ult_c + Vector2(0, 20 * _text_scale),
-		maxi(11, int(round(12.0 * _text_scale))), UIKit.GOLD_L if ult_ready and not contrast else Color.WHITE)
+		maxi(12, roundi((16.0 if charge.length() <= 4 else 13.0) * _text_scale)), UIKit.GOLD_L if ult_ready and not contrast else Color.WHITE)
 
+	if ready_dash and _dash_glow > 0.0:
+		_draw_ready_ring(_dash_c, _dash_r, dash_color, _dash_glow)
+	if ult_ready and _ult_glow > 0.0:
+		_draw_ready_ring(_ult_c, _ult_r, ult_color, _ult_glow)
 	match guide_action:
 		Settings.LEARN_MOVE:
 			_highlight_control(base, _joy_r, "이동")
@@ -617,6 +637,12 @@ func _draw() -> void:
 			_highlight_control(_ult_c, _ult_r, "궁극기")
 
 	_draw_pause()
+
+
+func _draw_ready_ring(center: Vector2, radius: float, tint: Color, remaining: float) -> void:
+	var strength := remaining / 0.36
+	var spread := 8.0 * (1.0 - strength) * Settings.motion_scale_value()
+	draw_arc(center, radius + 8.0 + spread, 0.0, TAU, 48, Color(tint, strength * Settings.flash_scale_value()), 4.0, true)
 
 
 func _draw_evade_window(center: Vector2, radius: float, tint: Color) -> void:

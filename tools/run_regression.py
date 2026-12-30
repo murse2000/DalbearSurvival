@@ -11,6 +11,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "build" / "regression"
 GROUPS = [
+    "combat-feedback achievements journal",
     "orbit-contact abilities new-skills evolutions balance enemy-projectile relics status upgrade reroll-banish",
     "scene-load world-expansion progression final-fronts weekly modes sets equipment-run companions gacha",
     "touch mobile-options settings-effects settings-close haptics platform-accessibility play-games background-pause",
@@ -35,7 +36,9 @@ def run_group(group):
                      "tools/scene_load_test.gd", "tools/scene_load_test.tscn",
                      "tools/cloud_restore_test.tscn", "tools/settings_recovery_test.gd",
                      "tools/settings_recovery_test.tscn", "tools/orbit_contact_test.gd",
-                     "tools/orbit_contact_test.tscn", "CREDITS.md", "THIRD_PARTY_NOTICES.md"):
+                     "tools/orbit_contact_test.tscn", "tools/combat_feedback_test.gd",
+                     "tools/combat_feedback_test.tscn", "tools/journal_test.gd",
+                     "tools/journal_test.tscn", "CREDITS.md", "THIRD_PARTY_NOTICES.md"):
             (project / name).parent.mkdir(exist_ok=True)
             shutil.copyfile(ROOT / name, project / name)
 
@@ -47,6 +50,13 @@ def run_group(group):
             if stage:
                 args.append("--stage=" + stage)
             expected = r"TEST (OK|PASS)\b"
+            if test == "achievements":
+                scene = "res://scenes/achievements.tscn"
+                expected = "ACHIEVEMENTS TEST PASS"
+            if test in ("combat-feedback", "journal"):
+                scene = "res://tools/" + test.replace("-", "_") + "_test.tscn"
+                args = []
+                expected = test.replace("-", " ").upper() + " TEST PASS"
             if test == "scene-load":
                 scene = "res://tools/scene_load_test.tscn"
                 args = []

@@ -5,6 +5,7 @@ var _id := ""
 var _elapsed := 0.0
 var _greeting := 0.0
 var _turn_steps := 0
+var _camp_slot := 0
 const GREETING_TIME := 0.56
 
 
@@ -44,8 +45,39 @@ func animate(active: bool, turn: bool) -> void:
 
 func greet() -> void:
 	if Settings.animation_scale_value() > 0.0:
+		if _camp_slot != 0:
+			_elapsed = 0.0
+			rotation = 0.0
 		material = null
 		_greeting = GREETING_TIME
+
+
+func rest_at_camp(slot: int) -> void:
+	_camp_slot = slot
+	_elapsed = slot * 2.3
+	set_process(true)
+
+
+func _rest_pose(motion: float) -> void:
+	# 짧게 산책한 뒤 원래 자리에서 하품하고 기지개를 켠다.
+	var t := fmod(_elapsed, 13.0)
+	var side := 1 if _camp_slot % 2 == 0 else -1
+	var walk := t > 3.0 and t < 5.0
+	var stretch := sin(PI * (t - 8.0) / 1.4) if t > 8.0 and t < 9.4 else 0.0
+	if walk:
+		var direction := side if t < 4.0 else -side
+		_face(1 if direction > 0 else 7, int(t * 6.0) % 4)
+		offset = Vector2(roundf(side * 5.0 * motion * sin(PI * (t - 3.0) * 0.5)), 0.0)
+	else:
+		_face(0, 1 if stretch > 0.4 else 0)
+		offset = Vector2(0, -roundf(stretch * 1.5 * motion))
+	rotation = side * stretch * motion * 0.10
+	if stretch > 0.2:
+		material = CharacterData.face_material(CharacterData.Face.YAWN)
+	elif fmod(t, 4.0) < 0.12 * motion:
+		material = CharacterData.face_material(CharacterData.Face.BLINK)
+	else:
+		material = null
 
 
 func _process(delta: float) -> void:
@@ -55,6 +87,7 @@ func _process(delta: float) -> void:
 			material = null
 			_greeting = 0.0
 			offset = Vector2.ZERO
+			rotation = 0.0
 			_elapsed = 0.0
 			if _turn_steps == 0:
 				_face(0, 0)
@@ -92,6 +125,9 @@ func _process(delta: float) -> void:
 		_face(direction, (1 if hop < 0.5 else 3) if active else 0)
 		return
 	_elapsed += delta * motion
+	if _camp_slot != 0:
+		_rest_pose(motion)
+		return
 	var phase_time := fmod(_elapsed, 4.0)
 	if _turn_steps == 0 and _turn:
 		# 두 걸음씩 걷고 다음 방향으로 돌아선다.

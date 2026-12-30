@@ -8,7 +8,7 @@ const PORTRAIT := Vector2(720, 1280)
 
 
 static func wrap_menu(root: Control, backdrop_path: String = "res://assets/art/ui/menu_backdrop.png",
-		design: Vector2 = DESIGN) -> void:
+		design: Vector2 = DESIGN, shade: float = 0.35) -> void:
 	if root.has_meta("ui_fit_done"):
 		return
 	root.set_meta("ui_fit_done", true)
@@ -27,7 +27,7 @@ static func wrap_menu(root: Control, backdrop_path: String = "res://assets/art/u
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(bg)
 	var dim := ColorRect.new()
-	dim.color = Color(0.01, 0.02, 0.04, 0.35)
+	dim.color = Color(0.01, 0.02, 0.04, shade)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	layer.add_child(dim)

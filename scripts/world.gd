@@ -24,7 +24,9 @@ var _edge_markers: Array[Node2D] = []
 var _motion := 1.0
 
 var _fog: Array[Sprite2D] = []
+var _fog_origins := PackedVector2Array()
 var _fireflies: Array[CPUParticles2D] = []
+var _wind := Vector2.ZERO
 var _lights: Array = []
 var _rng := RandomNumberGenerator.new()
 var _time := 0.0
@@ -697,6 +699,7 @@ func _build_fog() -> void:
 		s.position = Vector2(_rng.randf_range(-400, 400), _rng.randf_range(-300, 300))
 		fog.add_child(s)
 		_fog.append(s)
+		_fog_origins.append(s.position)
 
 
 func _build_fireflies() -> void:
@@ -714,6 +717,7 @@ func _build_fireflies() -> void:
 	for c in colors:
 		_fireflies.append(_make_fireflies(root, c.lerp(Color(_accent, c.a), 0.55)))
 	style_weather(_fireflies[0], _chapter)
+	_wind = _fireflies[0].direction
 
 
 static func style_weather(p: CPUParticles2D, chapter: String) -> void:
@@ -724,9 +728,13 @@ static func style_weather(p: CPUParticles2D, chapter: String) -> void:
 		"forest", "grave":
 			shape = "...##/..###/.###+/.##+./+...."
 			drift = Vector2(14, 21)
+			p.angular_velocity_min = -70
+			p.angular_velocity_max = 70
 		"frost":
 			shape = "#..#..#/.#.#.#./..###../#######/..+#+../.+.#.+./+..+..+"
 			drift = Vector2(-12, 32)
+			p.angular_velocity_min = -22
+			p.angular_velocity_max = 22
 		"dunes", "ruins":
 			shape = "...####/++##..."
 			drift = Vector2(64, -7)
@@ -736,9 +744,20 @@ static func style_weather(p: CPUParticles2D, chapter: String) -> void:
 		"crater", "sunspot":
 			shape = "..#/..#/.##/##+/.+."
 			drift = Vector2(13, -36)
-		"ship", "orbit", "chrono":
+		"ship", "orbit":
 			shape = "..##/..##/..++/..++"
 			drift = Vector2(-3, 26)
+		"chrono":
+			shape = "#####/.###./..+../.#.#./+++++"
+			drift = Vector2(-24, 4)
+		"heart":
+			shape = ".#.#./#####/.###./..+.."
+			drift = Vector2(2, -18)
+		"genesis":
+			shape = "...#.../.#.#.#./..###../###.###/..+++../.+.+.+./...+..."
+			drift = Vector2(9, -24)
+			p.angular_velocity_min = 14
+			p.angular_velocity_max = 26
 		"mirror", "maze", "citadel":
 			shape = "..#../.###./.##+./.++../.+..."
 			drift = Vector2(-16, 12)
@@ -821,11 +840,14 @@ func _process(delta: float) -> void:
 			edge.visible = distance < 220.0
 			if edge.visible:
 				edge.modulate.a = 1.0 - smoothstep(90.0, 220.0, distance)
+		if not _fireflies[0].visible:
+			return
+		# 먼 안개는 느리게 따라오며 전선마다 다른 바람이 잎과 가까운 안개를 함께 움직인다.
+		var wind := _wind.rotated(sin(_time * 0.56) * 0.38)
+		_fireflies[0].direction = wind
 		for i in _fog.size():
-			var f := _fog[i]
-			f.position = target.global_position + Vector2(
-				sin(_time * 0.07 + i * 2.0) * 200.0,
-				cos(_time * 0.05 + i * 1.3) * 140.0
-			) + Vector2(-200, -150) * i
+			var depth := (i + 1) * 0.04 * _motion
+			var drift := wind * sin(_time * (0.07 + depth) + i * 2.0) * 165.0
+			_fog[i].global_position = target.global_position * (1.0 - depth) + _fog_origins[i] + drift
 		for p in _fireflies:
 			p.global_position = target.global_position

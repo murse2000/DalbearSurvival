@@ -39,6 +39,7 @@ func _build() -> void:
 		add_child(root)
 		var s := Sprite2D.new()
 		s.texture = sat_tex
+		s.material = FX.unshaded
 		s.scale = Vector2.ONE * 1.05
 		root.add_child(s)
 		var glow := Sprite2D.new()

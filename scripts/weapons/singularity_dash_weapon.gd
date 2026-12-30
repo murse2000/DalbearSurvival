@@ -95,7 +95,9 @@ func _cast() -> void:
 	if target == null:
 		timer = 0.22
 		return
-	well_pos = origin()
+	# 먼 표적도 첫 지속 피해 반경 안에서 출발해, 흡인되지 않는 보스까지 도달하게 한다.
+	var travel := float(data.travel_speed) * float(data.pull_time)
+	well_pos = target.global_position.move_toward(origin(), minf(travel, GameData.singularity_tick_radius(data)))
 	active = true
 	life = float(data["pull_time"])
 	tick_cd = 0.0

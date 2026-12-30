@@ -4,9 +4,13 @@ extends Control
 
 const SettingsPanel := preload("res://scripts/ui/settings_panel.gd")
 const CheckpointChoice := preload("res://scripts/ui/checkpoint_choice.gd")
+const Camp := preload("res://scripts/ui/camp.gd")
 
 var _args: PackedStringArray
 var _bg: TextureRect
+var _camp: Camp
+var _footer: TextureRect
+var _sky_fade: TextureRect
 var _fireflies: CPUParticles2D
 var _content: Control
 var _party: Panel
@@ -53,7 +57,6 @@ func _ready() -> void:
 	Input.joy_connection_changed.connect(_on_joy_connection_changed)
 	_build()
 	_refresh_input_hint()
-	_fit_title()
 	Settings.display_bounds_changed.connect(_fit_title)
 	if "--capture-title" in _args:
 		_capture()
@@ -76,8 +79,9 @@ func _ready() -> void:
 func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
-	var sky := UIKit.icon("res://assets/art/ui/menu_backdrop.png", 0)
-	sky.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	var sky := ColorRect.new()
+	sky.color = UIKit.INK
+	sky.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sky.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(sky)
 	_bg = TextureRect.new()
@@ -85,7 +89,14 @@ func _build() -> void:
 	_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_bg.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(_bg)
+	_sky_fade = _edge_shade(true)
+	_bg.add_child(_sky_fade)
+	_camp = Camp.new()
+	_bg.add_child(_camp)
 	_build_fireflies()
+	# 풀과 바위의 윤곽이 기록·키 안내 글자에 비치지 않도록 아래쪽만 어둡게 한다.
+	_footer = _edge_shade(false)
+	add_child(_footer)
 	Settings.changed.connect(_apply_lobby_motion)
 	_content = Control.new()
 	_content.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -134,20 +145,23 @@ func _build() -> void:
 	_button_row.add_theme_constant_override("separation", 8)
 	_content.add_child(_button_row)
 	for item in [["달곰", "heart", _open_characters], ["동료", "star", _open_companions],
-			["장비", "armor", _open_equipment], ["소환", "moon", _open_gacha]]:
-		var button := UIKit.button(item[0], Vector2(109, 62))
+			["장비", "armor", _open_equipment], ["소환", "moon", _open_gacha],
+			["업적·수첩", "trophy", _open_journal]]:
+		var button := UIKit.button(item[0], Vector2(85, 64))
 		button.name = item[0]
 		button.icon = load("res://assets/art/ui/icon_%s.png" % item[1])
 		button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 		button.add_theme_constant_override("icon_max_width", 26)
 		button.add_theme_constant_override("h_separation", 1)
-		button.add_theme_font_size_override("font_size", 18)
+		button.add_theme_font_size_override("font_size", 16 if item[1] in ["moon", "trophy"] else 18)
 		button.pressed.connect(item[2])
 		if item[1] == "moon":
 			_summon = button
 		elif item[1] == "star":
 			button.tooltip_text = "새 전투 동료 편성 [F] · 이어하기 편성은 유지됩니다"
+		elif item[1] == "trophy":
+			button.tooltip_text = "업적 · 탐사 수첩 · 달곰 이야기"
 		_button_row.add_child(button)
 
 	_ticker = UIKit.panel(UIKit.BG, UIKit.GOLD, 2)
@@ -201,16 +215,16 @@ func _build() -> void:
 	_content.add_child(_record_label)
 	_hint_label = UIKit.label("", 13, UIKit.CREAM, 3)
 	_content.add_child(_hint_label)
-	var domain := UIKit.label("dalbear.com", 17, UIKit.GOLD)
+	var domain := UIKit.label("dalbear.com", 17, UIKit.GOLD, 3)
 	domain.position = Vector2(96, 664)
 	add_child(domain)
 	_domain = domain
-	var credits := UIKit.label("무료 에셋  Kenney (CC0)  ·  Galmuri 폰트 (OFL)  ·  Godot 4.7", 12, UIKit.MUTED)
+	var credits := UIKit.label("무료 에셋 Kenney (CC0) · Galmuri 폰트 (OFL) · Godot 4.7", 12, UIKit.MUTED, 3)
 	credits.position = Vector2(96, 690)
 	add_child(credits)
 	_credits = credits
 	var version_text := String(ProjectSettings.get_setting("application/config/version", "1.0"))
-	var version := UIKit.label("v%s  ·  MOONLIT EARTH" % version_text, 12, Color(0.5, 0.58, 0.66))
+	var version := UIKit.label("v%s  ·  MOONLIT EARTH" % version_text, 12, UIKit.MUTED, 3)
 	version.position = Vector2(1030, 690)
 	version.size = Vector2(220, 20)
 	version.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
@@ -240,40 +254,108 @@ func _build() -> void:
 		tw.tween_property(_content, "modulate:a", 1.0, 0.3)
 
 
+func _edge_shade(upper: bool) -> TextureRect:
+	var shade := GradientTexture2D.new()
+	shade.fill_to = Vector2.DOWN
+	shade.gradient = Gradient.new()
+	var clear := Color(UIKit.INK, 0.0)
+	if upper:
+		shade.gradient.colors = PackedColorArray([UIKit.INK, clear])
+	else:
+		shade.gradient.offsets = PackedFloat32Array([0.0, 0.26, 1.0])
+		shade.gradient.colors = PackedColorArray([clear, Color(UIKit.INK, 0.86), UIKit.INK])
+	var edge := TextureRect.new()
+	edge.texture = shade
+	edge.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	edge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return edge
+
+
 func _fit_title() -> void:
 	var viewport := get_viewport_rect().size
-	var portrait := viewport.y > viewport.x
 	var bounds := Settings.display_bounds
 	var vp := bounds.size
+	var portrait := vp.y > vp.x * 1.18
+	var folded := not portrait and vp.y >= vp.x * 0.8
 	var design := Vector2(720, 1280) if portrait else Vector2(1280, 720)
 	_bg.texture = load("res://assets/art/ui/lobby_vertical.png" if portrait else "res://assets/art/ui/lobby.png")
 	var art_scale := minf(vp.x / design.x, vp.y / design.y)
 	_bg.size = design * art_scale
 	_bg.position = bounds.position + (vp - _bg.size) * 0.5
+	# 폴더블 내부 화면에서는 캠프 아래 두 열의 메뉴를 위한 공간을 확보한다.
+	if folded:
+		_bg.position.y = bounds.position.y + (vp.y - 960 * art_scale) * 0.48
+	_sky_fade.size = Vector2(_bg.size.x, 75 * art_scale)
+	_sky_fade.visible = _bg.position.y > 1.0
 	_fireflies.position = viewport * 0.5
-	_ticker.scale = Vector2.ONE * minf(1.45 * art_scale if portrait else 1.0, (vp.x - 36.0) / 336.0)
-	_ticker.position = bounds.position + Vector2(vp.x - 336 * _ticker.scale.x - 18, 14)
-	if portrait:
-		# 짧은 세로 화면에서도 출석 보상과 기록 선택 버튼 아래에 로고가 오도록 한다.
-		var header_end := _ticker.position.y + 100.0 * _ticker.scale.y
-		var shift := maxf(0.0, header_end - _bg.position.y - 80.0 * art_scale)
-		_bg.position.y += shift
-		_content.scale = Vector2.ONE * art_scale * 1.35
-		_content.position = _bg.position + Vector2(50, 808) * art_scale
-		_content.position.y -= shift * 0.5
+	_camp.size = design
+	_camp.scale = Vector2.ONE * art_scale
+	_camp.arrange(portrait, folded)
+	_fit_ticker()
+	var footer_top := 1074.0 if portrait else (654.0 if folded else 635.0)
+	_footer.position = Vector2(0, _bg.position.y + footer_top * art_scale)
+	_footer.size = Vector2(viewport.x, (design.y - footer_top) * art_scale)
+	if folded:
+		_content.scale = Vector2.ONE * art_scale * 1.27
+		_content.position = _bg.position + Vector2(40, 670) * art_scale
+	elif portrait:
+		# 발밑의 모닥불과 편성 카드 사이에 여백을 둔다.
+		var zoom := 1.16 if _has_saved_run else 1.35
+		_content.scale = Vector2.ONE * art_scale * zoom
+		var top := 140.0 if _has_saved_run else 86.0
+		_content.position = _bg.position + Vector2(360 - 230 * zoom, 752 + top * zoom) * art_scale
 	else:
 		_content.scale = Vector2.ONE * art_scale
-		_content.position = _bg.position + Vector2(92, 397) * art_scale
-	_hint_label.visible = not portrait
+		_content.position = _bg.position + Vector2(92, 472) * art_scale
+	_party.position.y = 7 if folded else -86
+	_start_btn.position.x = 484 if folded else 0
+	_new_run_btn.position = Vector2(484, 116) if folded else Vector2(0, 184)
+	_continue_info.position = _new_run_btn.position + Vector2(140, -1)
+	_continue_status.position = _new_run_btn.position + Vector2(140, 21)
+	# 이어하기 탭은 가로 로고 위에, 세로와 폴더블에서는 편성 카드 위에 붙인다.
+	for tab in _party_tabs:
+		tab.position.y = -50 if folded else (-140 if portrait else -452)
+	if folded:
+		_record_label.position = Vector2(0, -84) if _has_saved_run else Vector2(484, 111)
+		_hint_label.position = Vector2(484, 142)
+	else:
+		_record_label.position = Vector2(0, (230 if portrait else -398) if _has_saved_run else 187)
+		_hint_label.position = Vector2(0, 216)
+	_hint_label.visible = not _has_saved_run
 	var footer_scale := art_scale * 1.35 if portrait else minf(1.0, art_scale)
 	_credits.add_theme_font_size_override("font_size", 14 if portrait else 12)
+	_credits.reset_size()
 	_version.add_theme_font_size_override("font_size", 14 if portrait else 12)
+	_version.size = Vector2(220 if portrait else 190, 20)
 	for label in [_domain, _credits, _version]:
 		label.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		label.scale = Vector2.ONE * footer_scale
-	_domain.position = bounds.position + Vector2(20 * footer_scale, vp.y - 53 * footer_scale)
-	_credits.position = bounds.position + Vector2(20 * footer_scale, vp.y - 25 * footer_scale)
-	_version.position = Vector2(bounds.end.x - (_version.size.x + 20) * footer_scale, _domain.position.y)
+	var left := 20.0 if portrait else 566.0
+	_domain.position = _bg.position + Vector2(left, design.y - (66 if portrait else 31)) * art_scale
+	_credits.position = _bg.position + Vector2(20, 1246) * art_scale if portrait else _domain.position + Vector2(123, 3) * art_scale
+	_version.position = Vector2(_bg.get_rect().end.x - (_version.size.x + 20) * footer_scale, _domain.position.y)
+	if folded:
+		var baseline := bounds.end.y - 42 * art_scale
+		_domain.position = Vector2(bounds.position.x + 40 * art_scale, baseline)
+		_credits.position = Vector2(bounds.get_center().x - _credits.size.x * footer_scale * 0.5, baseline)
+		_version.position.y = baseline
+
+
+func _fit_ticker() -> void:
+	var bounds := Settings.display_bounds
+	var stacked := bounds.size.y < bounds.size.x * 0.8
+	# 2단으로 쌓으면 세로 화면의 로고를 덮으므로 보이는 버튼만 한 줄로 정렬한다.
+	var width := 336.0
+	for button in [_attendance, _cloud_choice]:
+		if not stacked and button.visible:
+			button.position = Vector2(width + 6, 2)
+			width += button.custom_minimum_size.x + 8
+		else:
+			button.position = Vector2(132 if button == _attendance else 0, 56)
+	_ticker.size.x = width
+	var zoom := minf((1.0 if stacked else 1.45) * _camp.scale.x, (bounds.size.x - 36.0) / width)
+	_ticker.scale = Vector2.ONE * zoom
+	_ticker.position = bounds.position + Vector2(bounds.size.x - width * zoom - 18, 14)
 
 
 func _build_fireflies() -> void:
@@ -370,12 +452,15 @@ func _on_cloud_loaded(ok: bool, _message: String) -> void:
 
 func _refresh_rewards() -> void:
 	_balances.text = "조각  %d\n다이아  %d" % [Game.shards, Game.diamonds]
-	_summon.text = "무료 소환" if Game.daily_free_gacha_available() else "소환"
+	var free := Game.daily_free_gacha_available()
+	_summon.text = "무료 소환" if free else "소환"
+	_summon.add_theme_color_override("font_color", UIKit.MINT if free else UIKit.CREAM)
 	_reward_date = Game.daily_key()
 	var day := Game.login_reward_day(_reward_date)
 	_attendance.visible = day > 0
 	_attendance.disabled = false
 	_attendance.text = "%d일차  ·  ◆ %d 받기" % [day, Game.login_reward_amount(day)]
+	_fit_ticker()
 
 
 func _claim_attendance() -> void:
@@ -389,6 +474,7 @@ func _claim_attendance() -> void:
 	_attendance.visible = true
 	_attendance.disabled = true
 	_attendance.text = "%d일차  ·  다이아 +%d" % [Game.gacha_login_streak, amount]
+	_fit_ticker()
 	Audio.play("pickup", 1.15, -3.0)
 
 
@@ -418,7 +504,7 @@ func _refresh_party(snapshot: Dictionary) -> void:
 	var accent := CharacterData.color(id).lightened(0.3)
 	_party.add_theme_stylebox_override("panel", UIKit.style(Color("101731"), accent, 2, 0, 10))
 	var face := preload("res://scripts/ui/bear_preview.gd").new()
-	face.setup(id, Vector2(40, 36), 2.0)
+	face.setup(id, Vector2(47, 37), 1.65)
 	_party.add_child(face)
 	face.animate(true, false)
 	if snapshot.is_empty():
@@ -427,7 +513,7 @@ func _refresh_party(snapshot: Dictionary) -> void:
 	portrait.texture = CharacterData.portrait(id)
 	portrait.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	UIKit.place(portrait, 9, 6, 62, 62)
+	UIKit.place(portrait, 22, 11, 52, 52)
 	portrait.hide()
 	_party.add_child(portrait)
 	var emblem := preload("res://scripts/ui/bear_emblem.gd").new()
@@ -667,7 +753,7 @@ func _refresh_party(snapshot: Dictionary) -> void:
 	arrow.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	arrow.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	arrow.add_theme_stylebox_override("normal", UIKit.style(UIKit.INK, accent, 1, 0, 6))
-	UIKit.place(arrow, 3, 25, 18, 24)
+	UIKit.place(arrow, 3, 25, 16, 24)
 	previous.add_child(arrow)
 	var update_nav := func(index: int):
 		next.text = String(names[index]) + " ›"
@@ -830,7 +916,7 @@ func _refresh_continue() -> void:
 	_continue_info.visible = _has_saved_run
 	_continue_status.visible = _has_saved_run
 	_show_party()
-	_record_label.position.y = 235 if _has_saved_run else 190
+	_camp.refresh()
 	_record_label.text = Game.record_text()
 	_record_label.add_theme_color_override("font_color", UIKit.MINT)
 	if not Game.profile_notice.is_empty():
@@ -839,7 +925,7 @@ func _refresh_continue() -> void:
 	elif not checkpoint.notice.is_empty():
 		_record_label.text = "백업으로 이어하기 · 최근 진행과 다를 수 있어요" if _has_saved_run else "전투 기록 읽기 실패 · 새 전투 시작 전 기록을 확인하세요"
 		_record_label.add_theme_color_override("font_color", UIKit.GOLD_L)
-	_hint_label.position.y = 260 if _has_saved_run else 216
+	_fit_title()
 
 
 func _quit() -> void:
@@ -853,7 +939,7 @@ func _refresh_input_hint() -> void:
 	if Input.get_connected_joypads().size() > 0:
 		_hint_label.text = "스틱 선택  ·  A 확인  ·  편성 카드에서 방향 패드 좌우로 넘기기"
 	elif OS.has_feature("mobile") or "--touch" in _args:
-		_hint_label.text = "편성 카드의 양쪽 화살표를 눌러 정보를 확인하세요"
+		_hint_label.text = "달곰을 눌러 인사하기  ·  편성 카드의 화살표로 정보 넘기기"
 	else:
 		_hint_label.text = "편성 카드에서 ← → 넘기기   달곰 C   동료 F   장비 I"
 
@@ -874,6 +960,7 @@ func _notification(what: int) -> void:
 
 func _refresh_cloud_choice() -> void:
 	_cloud_choice.visible = PlayGames.is_signed_in() and PlayGames.automatic_upload_held()
+	_fit_ticker()
 
 
 func _open_cloud_choice() -> void:
@@ -933,6 +1020,14 @@ func _open_characters() -> void:
 	Game.go_characters("title")
 
 
+func _open_journal() -> void:
+	if _starting:
+		return
+	Audio.play_click()
+	_remember_party("업적·수첩")
+	Game.go_achievements("title")
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if _settings_panel != null and _settings_panel.visible:
 		return
@@ -968,7 +1063,7 @@ func _capture_settings() -> void:
 	var shot := "settings" + ("_portrait" if get_viewport_rect().size.y > get_viewport_rect().size.x else "")
 	img.save_png(dir + "/" + shot + ".png")
 	print("CAPTURED: ", dir + "/" + shot + ".png")
-	get_tree().quit()
+	Audio.quit_game()
 
 
 func _test_settings() -> void:
@@ -1046,6 +1141,16 @@ func _test_title_layout() -> void:
 	await get_tree().create_timer(0.4, true, false, true).timeout
 	var errors: Array = []
 	var vp := get_viewport_rect().size
+	# 가로 로고 하단과 세로 모닥불을 모두 보호한다. 이어하기 탭도 편성 영역에 포함한다.
+	var portrait := Settings.display_bounds.size.y > Settings.display_bounds.size.x * 1.18
+	var first := _party_tabs[0].get_global_rect() if portrait and _has_saved_run else _party.get_global_rect()
+	if first.position.y < _bg.position.y + _bg.size.y * (0.57 if portrait else 0.52):
+		errors.append("편성 UI가 로비 그림을 가립니다")
+	for control in [_ticker, _attendance, _cloud_choice, _start_btn, _party, _record_label, _credits, _version]:
+		if control.visible and not Settings.display_bounds.grow(2).encloses(control.get_global_rect()):
+			errors.append("안전 영역을 벗어난 항목 %s" % control.name)
+	if _credits.get_global_rect().intersects(_version.get_global_rect()):
+		errors.append("출처와 버전이 겹칩니다")
 	if _button_row == null:
 		errors.append("button row missing")
 	else:
@@ -1109,4 +1214,4 @@ func _capture() -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png(dir + "/" + shot + ".png")
 	print("CAPTURED: ", dir + "/" + shot + ".png")
-	get_tree().quit()
+	Audio.quit_game()

@@ -37,8 +37,8 @@ func _ready() -> void:
 	Audio.set_music_pitch(1.0)
 	_portrait = _is_portrait()
 	_build()
-	UIFit.wrap_menu(self, "res://assets/art/ui/menu_backdrop.png",
-		UIFit.PORTRAIT if _portrait else UIFit.DESIGN)
+	UIFit.wrap_menu(self, "res://assets/art/ui/camp.png",
+		UIFit.PORTRAIT if _portrait else UIFit.DESIGN, 0.8)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	var id := String(Game.altar_preview.get("id", ""))
 	_from_codex = bool(Game.altar_preview.get("from_codex", false))
@@ -73,28 +73,6 @@ func _on_viewport_resized() -> void:
 
 func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-
-	var bg := TextureRect.new()
-	bg.texture = load("res://assets/art/ui/camp.png")
-	if _portrait:
-		bg.position = Vector2(-180, -14)
-		bg.size = Vector2(1080, 1308)
-		bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	else:
-		bg.position = Vector2(-26, -14)
-		bg.size = Vector2(1332, 748)
-		bg.stretch_mode = TextureRect.STRETCH_SCALE
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-
-	var shade := ColorRect.new()
-	shade.color = Color(0.01, 0.02, 0.04, 0.8)
-	shade.anchor_right = 1.0
-	shade.anchor_bottom = 1.0
-	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(shade)
 
 	var over := UIKit.label("영구 성장", 15, UIKit.MINT)
 	over.position = Vector2(26, 20) if _portrait else Vector2(56, 26)

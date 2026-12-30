@@ -5,7 +5,7 @@ extends RefCounted
 
 const ORDER := ["dal", "star", "frost", "ember", "shade"]
 
-enum Face { REST, BLINK, SMILE, HURT, SPARK, FOCUS }
+enum Face { REST, BLINK, SMILE, HURT, SPARK, FOCUS, YAWN }
 static var _faces := {}
 
 

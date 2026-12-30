@@ -76,6 +76,7 @@ func _ready() -> void:
 	add_child(_glow)
 
 	_sprite = Sprite2D.new()
+	_sprite.material = FX.unshaded
 	add_child(_sprite)
 	_sprite.z_index = 1
 
@@ -427,7 +428,6 @@ func _process(delta: float) -> void:
 			manager.begin_attack()
 			enemy.take_damage(roll["damage"], roll["crit"], previous_position, 110.0, GameData.weapon_element(base_weapon_id), base_weapon_id)
 			manager.finish_attack()
-			FX.hit(enemy.global_position + Vector2(0, -8), color, roll["crit"])
 			Audio.play("hit", randf_range(0.9, 1.15), -9.0)
 			hits_left -= 1
 			if hits_left <= 0 or not Game.running:

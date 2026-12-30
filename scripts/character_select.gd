@@ -48,8 +48,8 @@ func _ready() -> void:
 	Audio.set_music_pitch(1.0)
 	_portrait = _is_portrait()
 	_build()
-	UIFit.wrap_menu(self, "res://assets/art/ui/menu_backdrop.png",
-		UIFit.PORTRAIT if _portrait else UIFit.DESIGN)
+	UIFit.wrap_menu(self, "res://assets/art/ui/camp.png",
+		UIFit.PORTRAIT if _portrait else UIFit.DESIGN, 0.25)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_refresh_cards()
 	if not _rotation_preview.is_empty():
@@ -85,10 +85,7 @@ func _on_viewport_resized() -> void:
 func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_preview = Game.selected_character
-	var bg := UIKit.icon("res://assets/art/ui/camp.png", 0)
-	bg.size = UIFit.PORTRAIT if _portrait else UIFit.DESIGN
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED if _portrait else TextureRect.STRETCH_SCALE
-	add_child(bg)
+	var design := UIFit.PORTRAIT if _portrait else UIFit.DESIGN
 	var heading := UIKit.label("달빛 수호대", 48, UIKit.GOLD_L, 6)
 	heading.position = Vector2(36, 26)
 	add_child(heading)
@@ -97,12 +94,12 @@ func _build() -> void:
 		hint.position = Vector2(366, 48)
 		add_child(hint)
 	_view_button = UIKit.button("전투 모습", Vector2(176, 48))
-	_view_button.position = Vector2(bg.size.x - 382, 30)
+	_view_button.position = Vector2(design.x - 382, 30)
 	_view_button.add_theme_font_size_override("font_size", 18)
 	_view_button.pressed.connect(_toggle_battle_view)
 	add_child(_view_button)
 	var back := UIKit.button("← 돌아가기", Vector2(164, 48))
-	back.position = Vector2(bg.size.x - 190, 30)
+	back.position = Vector2(design.x - 190, 30)
 	back.add_theme_font_size_override("font_size", 18)
 	back.pressed.connect(_go_back)
 	add_child(back)
@@ -203,7 +200,7 @@ func _build() -> void:
 	_confirm.pressed.connect(func(): _select_character(_preview))
 	add_child(_confirm)
 	_message = UIKit.label("", 15, UIKit.MINT, 3)
-	UIKit.place(_message, 10, 1190 if _portrait else 660, bg.size.x - 20, 46)
+	UIKit.place(_message, 10, 1190 if _portrait else 660, design.x - 20, 46)
 	_message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(_message)
 
@@ -247,7 +244,7 @@ func _preview_character(id: String, play_sound: bool = true) -> void:
 			_cards[id].battle.greet()
 		else:
 			_cards[id].emblem.greet()
-		Audio.play_click()
+		Audio.play_bear(id)
 
 
 func _refresh_cards() -> void:
@@ -267,7 +264,9 @@ func _refresh_cards() -> void:
 		var face := UIKit.SURFACE.lerp(accent, 0.18 if selected else 0.05)
 		var edge := UIKit.GOLD if selected else (UIKit.MINT if active else UIKit.EDGE)
 		refs.button.add_theme_stylebox_override("normal", UIKit.style(face, edge, 4 if selected else 2, 0, 10))
-		refs.status.text = "출전 중" if active else ("미리보기" if selected else "")
+		refs.status.text = "출전 중" if active else ("미리보기" if selected else "친밀도 %d" % Game.bond_level(id))
+		if (active or selected) and not _battle_view:
+			refs.status.text += " · 친밀도 %d" % Game.bond_level(id)
 		if _battle_view and selected:
 			refs.status.text += " · 눌러서 회전"
 		refs.status.add_theme_color_override("font_color", UIKit.MINT if active else UIKit.GOLD_L)

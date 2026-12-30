@@ -125,7 +125,7 @@ func _sweep_orbit(from: Vector2, to: Vector2, first: float, last: float, nodes: 
 			var direction := Vector2(contact.x, contact.y) - center
 			var roll: Dictionary = player.roll_damage(float(data.damage))
 			var blade := base_weapon_id == "blades"
-			enemy.take_damage(roll.damage, roll.crit, center, 105.0 if blade else 95.0, element(), base_weapon_id)
+			enemy.take_damage(roll.damage, roll.crit, center, 105.0 if blade else 150.0, element(), base_weapon_id)
 			FX.slash(enemy.global_position + Vector2(0, -8), direction.angle() + PI * 0.5, tint, scale_fx)
 			Audio.play("hit", randf_range(1.0, 1.16) if blade else randf_range(0.95, 1.15), db)
 		pivot = next

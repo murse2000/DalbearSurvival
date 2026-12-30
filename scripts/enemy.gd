@@ -92,6 +92,7 @@ const VOLLEY_WINDUP := 0.65
 const SPIT_RANGE := 430.0
 var _volley_time := -1.0
 var _volley_acid := false
+var _volley_shots := 0
 var _volley_origin := Vector2.ZERO
 var _volley_angle := 0.0
 var _volley_warning_pending := false
@@ -360,6 +361,7 @@ func encounter_snapshot() -> Dictionary:
 		state["volley_origin"] = _volley_origin
 		state["volley_angle"] = _volley_angle
 		state["volley_acid"] = _volley_acid
+		state["volley_shots"] = _volley_count()
 	if not _special_paths.is_empty():
 		state["special_paths"] = _special_paths.duplicate()
 		state["special_power"] = _special_power
@@ -438,6 +440,10 @@ func restore_encounter(hp_ratio: float, state: Dictionary) -> void:
 		_volley_origin = origin
 		_volley_angle = angle
 		_volley_acid = bool(state.get("volley_acid", false))
+		# 구버전의 예고는 원래 간격을 유지한다.
+		var shots = state.get("volley_shots")
+		if boss and shots is int and shots in [5, 7, 8, 10, 12, 14, 18]:
+			_volley_shots = shots
 		_volley_warning_pending = true
 		if boss or miniboss:
 			_volley_time = VOLLEY_WINDUP
@@ -687,6 +693,9 @@ func _draw_warning() -> void:
 		var reach := 155.0 if _volley_acid else 104.0
 		if behavior == "spitter":
 			reach = clampf(_volley_origin.distance_to(player.global_position) + 16.0, 100.0, SPIT_RANGE + 16.0)
+		elif boss and not _volley_acid:
+			reach = clampf(_volley_origin.distance_to(player.global_position) + 16.0, 150.0, 240.0)
+			_draw_volley_gap(reach, ink, contrast)
 		for i in _volley_count():
 			var ray := _volley_direction(i)
 			var tip := _orb_warning_tip(_volley_origin, ray * reach, tint, ink)
@@ -739,6 +748,27 @@ func _draw_summon_mark(center: Vector2, reach: float, blocked: bool, contrast: b
 	_warning_layer.draw_line(center - axis, center + axis, tint, 3.0)
 	axis = axis.orthogonal()
 	_warning_layer.draw_line(center - axis, center + axis, tint, 3.0)
+
+
+func _draw_volley_gap(reach: float, ink: Color, contrast: bool) -> void:
+	# 이 탄막의 두 궤적 사이에서 달곰의 충돌 반경까지 확보되는 틈만 표시한다.
+	var spacing := TAU / _volley_count()
+	var clearance: float = ORB_SCRIPT.ORB_RADIUS + player.radius + GameData.PLAYER_PROJECTILE_PADDING
+	var distance := maxf(reach - 16.0, (clearance + 6.0) / sin(spacing * 0.5))
+	var bearing := _volley_origin.angle_to_point(player.global_position + GameData.PLAYER_PROJECTILE_TARGET)
+	var sector := floorf((bearing - _volley_angle) / spacing)
+	var angle := _volley_angle + (sector + 0.5) * spacing
+	var center := to_local(_volley_origin)
+	var half_gap := spacing * 0.5 - asin((clearance + 2.0) / distance)
+	var target := _volley_origin + Vector2.from_angle(angle) * distance - GameData.PLAYER_PROJECTILE_TARGET
+	if maxf(absf(target.x), absf(target.y)) > GameData.PLAYER_LIMIT:
+		return
+	if is_finite(ORB_SCRIPT.cover_fraction(
+			player.global_position, target - player.global_position, manager, player.radius, true)):
+		return
+	_warning_layer.draw_arc(center, distance, angle - half_gap, angle + half_gap, 8, ink, 6.0)
+	_warning_layer.draw_arc(center, distance, angle - half_gap, angle + half_gap, 8,
+			Color.WHITE if contrast else Color("83ffcb"), 3.0)
 
 
 func _draw_beam_warning(edge: Color, ink: Color) -> void:
@@ -1168,6 +1198,8 @@ func _miniboss_behavior(delta: float, dir: Vector2, dist: float) -> void:
 		global_position += -dir * speed * 0.7 * delta
 	else:
 		global_position += Vector2(-dir.y, dir.x) * speed * 0.38 * delta
+	if not _boss_busy():
+		global_position += knockback.limit_length(speed * 0.5) * delta
 	global_position.x = clampf(global_position.x, -GameData.ARENA_HALF + 70.0, GameData.ARENA_HALF - 70.0)
 	global_position.y = clampf(global_position.y, -GameData.ARENA_HALF + 70.0, GameData.ARENA_HALF - 70.0)
 
@@ -1281,7 +1313,7 @@ func _miniboss_charger(delta: float, dir: Vector2, dist: float) -> void:
 		v = dir * speed
 	else:
 		v = Vector2(-dir.y, dir.x) * speed * 0.7
-	global_position += v * delta
+	global_position += (v + knockback.limit_length(speed * 0.5)) * delta
 	_clamp_arena()
 	mini_charge_cd -= delta
 	if mini_charge_cd <= 0.0 and dist < 460.0 and _boss_ready():
@@ -1359,6 +1391,9 @@ func _boss_move(delta: float, dir: Vector2, dist: float) -> void:
 		global_position += dir * speed * delta
 	else:
 		global_position += Vector2(-dir.y, dir.x) * speed * 0.65 * delta
+	# 예고 중에는 밀어내기로 발사 지점이 바뀌지 않게 한다.
+	if not _boss_busy():
+		global_position += knockback.limit_length(speed * 0.35) * delta
 	global_position.x = clampf(global_position.x, -GameData.ARENA_HALF + 90.0, GameData.ARENA_HALF - 90.0)
 	global_position.y = clampf(global_position.y, -GameData.ARENA_HALF + 90.0, GameData.ARENA_HALF - 90.0)
 
@@ -1976,6 +2011,8 @@ func attack_warning() -> Dictionary:
 			attack = String(chapter_skill["name"])
 	elif source == WarningSource.CHARGE:
 		hint = "충돌 예상" if charge_state == 2 else ("경로 안" if _charge_threatens_player() else "경로 밖")
+	elif boss:
+		hint = "옆으로 회피" if _volley_acid else "틈으로 이동"
 	else:
 		hint = _warning_origin(_volley_origin)
 	return {"seconds": soonest, "text": "%s · %s  %.1f초" % [attack, hint, ceilf(soonest * 10.0) / 10.0]}
@@ -1984,6 +2021,16 @@ func attack_warning() -> Dictionary:
 func _prepare_volley(acid: bool) -> void:
 	# 예고가 시작된 뒤에는 이동해도 발사 지점과 조준 방향이 바뀌지 않는다.
 	_volley_acid = acid
+	# 예고 도중 폭주해도 발사 수는 다음 패턴부터 바꾼다.
+	if boss:
+		if acid:
+			_volley_shots = 7 if enraged else 5
+		elif boss_style == "ship":
+			_volley_shots = 18 if enraged else 14
+		else:
+			var onboarding := Game.mode == "campaign" and Game.difficulty_id in ["moon", "normal"] \
+					and GameData.stage_number(Game.stage_id) <= 3
+			_volley_shots = 12 if enraged else (8 if onboarding else 10)
 	if behavior == "spitter":
 		_volley_angle = global_position.angle_to_point(player.global_position + Vector2(0, -10))
 		_volley_origin = global_position + Vector2.from_angle(_volley_angle) * 12.0
@@ -2005,6 +2052,8 @@ func _warn_volley() -> void:
 func _volley_count() -> int:
 	if behavior == "spitter":
 		return 3 if elite else 2
+	if _volley_shots > 0:
+		return _volley_shots
 	return 7 if _volley_acid else (18 if boss_style == "ship" else 12)
 
 
@@ -2399,6 +2448,9 @@ func _apply_hp_loss(amount: float, weapon: String) -> void:
 		var loss := minf(hp, amount)
 		player.weapon_damage[weapon] = float(player.weapon_damage.get(weapon, 0.0)) + loss
 		if loss > 0.0 and GameData.WEAPONS.has(weapon):
+			# 최초로 체력을 소진한 타격만 귀속한다. 화상과 연계의 후속 타격은 중복 집계하지 않는다.
+			if amount >= hp:
+				player.weapon_kills[weapon] = int(player.weapon_kills.get(weapon, 0)) + 1
 			if not player.target_damage.has(weapon):
 				player.target_damage[weapon] = {"boss": 0.0, "normal": 0.0}
 			var group := "boss" if boss or miniboss else "normal"
@@ -2428,21 +2480,31 @@ func take_damage(amount: float, crit: bool, source_pos: Vector2, knock: float = 
 	flash = 0.08
 	var above := global_position + Vector2(0, -height * visual_scale * 0.72)
 	FX.damage_number(above, final_damage, Color(0.97, 0.95, 0.9), crit, boss or miniboss, false, get_instance_id())
-	FX.hit(global_position + Vector2(0, -height * visual_scale * 0.4), color, crit)
+	var direction := source_pos.direction_to(global_position)
+	var mastery := 0
+	var tint := color
+	if GameData.WEAPONS.has(weapon):
+		player.note_weapon_hit(global_position)
+		mastery = int(player.weapon_mastery.get(weapon, 0))
+		if mastery > 0:
+			tint = GameData.WEAPONS[weapon].color
+	if manager.field_effects_visible(global_position):
+		FX.hit(global_position + Vector2(0, -height * visual_scale * 0.4), tint, crit,
+				final_damage, direction, mastery)
 	if element != "":
 		# 화상은 실제 적중 피해를 쓰고, 연계는 폭발에 맞은 적마다 취약을 적용한다.
 		apply_element(element, source_pos, final_damage, weapon, amount)
 		if dead:
 			return
 	if boss:
-		knockback += (global_position - source_pos).normalized() * knock * 0.06
+		knockback += direction * knock * 0.06
 		FX.shake(1.2, 0.08)
 	elif miniboss:
-		knockback += (global_position - source_pos).normalized() * knock * 0.18
+		knockback += direction * knock * 0.18
 		FX.shake(1.8, 0.1)
 	else:
 		var k := 0.35 if behavior == "brute" else 1.0
-		knockback += (global_position - source_pos).normalized() * knock * k
+		knockback += direction * knock * k * (1.25 if crit else 1.0)
 	if hp <= 0.0:
 		_die()
 
@@ -2453,7 +2515,7 @@ func _explode(overrun: float) -> void:
 	exploded = true
 	dead = true
 	manager.on_enemy_died(self)
-	Game.add_kill()
+	Game.add_kill(kind)
 	manager.player_damage_area(global_position, BLAST_RADIUS, damage * GameData.BLAST_DAMAGE, display_name, "자폭", overrun)
 	manager.damage_obstacles_circle(global_position, BLAST_RADIUS, damage * GameData.BLAST_DAMAGE)
 	FX.explosion(global_position, Color(1.0, 0.6, 0.25), 1.0)
@@ -2469,7 +2531,7 @@ func _die() -> void:
 	if dead:
 		return
 	dead = true
-	Game.add_kill()
+	Game.add_kill(kind)
 	if beam_line != null and is_instance_valid(beam_line):
 		beam_line.queue_free()
 	if beam_line2 != null and is_instance_valid(beam_line2):

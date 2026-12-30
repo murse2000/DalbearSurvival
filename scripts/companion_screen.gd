@@ -35,8 +35,8 @@ func _ready() -> void:
 	_portrait = _is_portrait()
 	_preview = Game.companion_preview if Game.companion_preview in CompanionData.ids() else Game.selected_companion
 	_build()
-	UIFit.wrap_menu(self, "res://assets/art/ui/menu_backdrop.png",
-		UIFit.PORTRAIT if _portrait else UIFit.DESIGN)
+	UIFit.wrap_menu(self, "res://assets/art/ui/camp.png",
+		UIFit.PORTRAIT if _portrait else UIFit.DESIGN, 0.36)
 	get_viewport().size_changed.connect(_on_viewport_resized)
 	_refresh()
 	_cards[_preview].sprite.restore_turn(_rotation_turn)
@@ -62,11 +62,6 @@ func _on_viewport_resized() -> void:
 func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	var design := UIFit.PORTRAIT if _portrait else UIFit.DESIGN
-	var bg := UIKit.icon("res://assets/art/ui/camp.png", 0)
-	bg.size = design
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	add_child(bg)
-	add_child(UIKit.dimmer(0.36))
 	var title := UIKit.label("달빛 동료", 46, UIKit.GOLD_L, 5)
 	title.position = Vector2(32, 22)
 	add_child(title)

@@ -156,10 +156,8 @@ static func apply_tab_style(b: Button, selected: bool) -> void:
 	b.add_theme_stylebox_override("normal", _button_skin("normal", selected))
 	b.add_theme_stylebox_override("hover", _button_skin("hover", selected))
 	b.add_theme_stylebox_override("pressed", _button_skin("normal" if selected and b.toggle_mode else "pressed", selected))
-	if selected:
-		b.add_theme_stylebox_override("hover_pressed", _button_skin("hover" if b.toggle_mode else "pressed", true))
-	elif b.has_theme_stylebox_override("hover_pressed"):
-		b.remove_theme_stylebox_override("hover_pressed")
+	# 누른 채 마우스를 올리거나 떼도 기본 테마가 섞이지 않게 한다.
+	b.add_theme_stylebox_override("hover_pressed", _button_skin("hover" if selected and b.toggle_mode else "pressed", selected))
 	b.add_theme_stylebox_override("disabled", _button_skin("disabled", false))
 	if not _button_skins.has("focus"):
 		var focus := style(Color.TRANSPARENT, Color.WHITE, 2, 0, 7)
@@ -169,8 +167,8 @@ static func apply_tab_style(b: Button, selected: bool) -> void:
 	b.add_theme_color_override("font_color", ink)
 	b.add_theme_color_override("font_focus_color", ink)
 	b.add_theme_color_override("font_hover_color", ink)
-	b.add_theme_color_override("font_pressed_color", ink)
-	b.add_theme_color_override("font_hover_pressed_color", ink)
+	b.add_theme_color_override("font_pressed_color", ink if selected else MINT)
+	b.add_theme_color_override("font_hover_pressed_color", ink if selected else MINT)
 	b.add_theme_color_override("font_disabled_color", MUTED)
 	b.add_theme_color_override("icon_disabled_color", Color(0.7, 0.77, 0.86, 0.55))
 

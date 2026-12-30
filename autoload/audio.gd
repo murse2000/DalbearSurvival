@@ -8,8 +8,16 @@ signal interruption_changed(active: bool)
 const SFX := ["shoot", "hit", "kill", "pickup", "heal", "hurt", "levelup",
 	"chain", "life_circuit", "meteor_fall", "meteor_hit", "gravity_pull", "gravity_burst", "blade_wave",
 	"click", "laser", "pulse", "boss", "victory", "gameover", "dash", "ultimate",
-	"gacha_charge", "gacha_impact", "gacha_legendary"]
+	"gacha_charge", "gacha_impact", "gacha_legendary", "critical",
+	"bear_dal", "bear_star", "bear_frost", "bear_ember", "bear_shade"]
 const MUSIC := "res://assets/audio/music_loop.ogg"
+const AURORA := "res://assets/audio/music_aurora.ogg"
+const FORGE := "res://assets/audio/music_forge.ogg"
+const PRESSURE := "res://assets/audio/music_pressure.ogg"
+var _field := MUSIC
+var _intense := false
+var _drum_fade: Tween
+var _pitch_variation := RandomNumberGenerator.new()
 const CAMP := "res://assets/audio/music_camp.ogg"
 const BOSS := "res://assets/audio/music_boss.ogg"
 
@@ -46,6 +54,7 @@ const WARNING_CUES := {
 	"체력 10%": ["warn_heart", 1.24, -5.0],
 }
 const COMBAT_MIX := {
+	"critical": [170, -4.0],
 	"hit": [85, -5.0], "kill": [100, -3.0], "pickup": [90, -6.0],
 	"shoot": [90, -4.0], "laser": [120, -4.0], "pulse": [120, -3.0],
 	"chain": [120, -3.0], "life_circuit": [120, -3.0], "blade_wave": [100, -2.0],
@@ -131,7 +140,7 @@ func _ready() -> void:
 	_started_at.resize(_pool.size())
 	_preview = AudioStreamPlayer.new()
 	add_child(_preview)
-	for path in [CAMP, MUSIC, BOSS]:
+	for path in [CAMP, MUSIC, BOSS, AURORA, FORGE, PRESSURE]:
 		var channel := AudioStreamPlayer.new()
 		channel.bus = "music"
 		channel.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -220,7 +229,7 @@ func battle_music_state() -> Dictionary:
 	var positions := _battle_positions.duplicate()
 	if _music.playing and _music.stream != null:
 		var path := _music.stream.resource_path
-		if path == MUSIC or path == BOSS:
+		if path == _field or path == BOSS:
 			positions["boss" if path == BOSS else "field"] = _music.get_playback_position()
 	return positions
 
@@ -249,6 +258,14 @@ func clear_battle_warnings() -> void:
 
 func begin_battle_music(boss_alive: bool, saved: Variant) -> void:
 	clear_battle_warnings()
+	_set_pressure(false)
+	match Game.stage_data().get("theme", "forest"):
+		"void", "maze", "citadel", "dawn":
+			_field = AURORA
+		"crater", "ship", "ruins":
+			_field = FORGE
+		_:
+			_field = MUSIC
 	# 이전 전투의 페이드 종료 콜백이 새 전투의 저장 위치를 덮어쓰지 않게 분리한다.
 	var positions := {}
 	if saved is Dictionary:
@@ -257,15 +274,47 @@ func begin_battle_music(boss_alive: bool, saved: Variant) -> void:
 			if (value is float or value is int) and is_finite(float(value)) and value >= 0.0:
 				positions[track] = float(value)
 	var key := "boss" if boss_alive else "field"
-	play_theme(BOSS if boss_alive else MUSIC, float(positions.get(key, 0.0)))
+	play_theme(BOSS if boss_alive else _field, float(positions.get(key, 0.0)))
 	_battle_positions = positions
 
 
 func switch_battle_music(boss_alive: bool) -> void:
 	# 무한 모드의 전투와 보스전이 번갈아 나와도 두 곡의 앞부분만 반복되지 않게 한다.
-	var path := BOSS if boss_alive else MUSIC
+	var path := BOSS if boss_alive else _field
 	var key := "boss" if boss_alive else "field"
 	play_theme(path, -1.0 if _tracks[path].playing else float(_battle_positions.get(key, 0.0)))
+
+
+func update_pressure(nearby: int, health: float) -> void:
+	# 진입과 해제 기준을 나눠 적이 경계에서 오갈 때 음량이 흔들리지 않게 한다.
+	var high := nearby >= 14 or health <= 0.30
+	if _intense:
+		high = nearby >= 8 or health < 0.45
+	_set_pressure(high and not _ducked and _music == _tracks[_field])
+
+
+func _set_pressure(on: bool) -> void:
+	if on == _intense:
+		return
+	_intense = on
+	var drums: AudioStreamPlayer = _tracks[PRESSURE]
+	if _drum_fade != null:
+		_drum_fade.kill()
+	if on:
+		if drums.stream == null:
+			var stream := load(PRESSURE) as AudioStreamOggVorbis
+			stream.loop = true
+			drums.stream = stream
+		# 세 전장 음악의 120 BPM 박자에 8마디 타악기 루프를 맞춘다.
+		drums.pitch_scale = _music.pitch_scale
+		if not drums.playing:
+			drums.volume_db = -60.0
+		drums.play(fposmod(_music.get_playback_position(), drums.stream.get_length()))
+		drums.stream_paused = interrupted
+	_drum_fade = create_tween().set_ignore_time_scale(true)
+	_drum_fade.tween_property(drums, "volume_db", _music_base - 3.0 if on else -60.0, 0.8 if on else 0.32)
+	if not on:
+		_drum_fade.tween_callback(drums.stop)
 
 
 func _fade_track(channel: AudioStreamPlayer) -> void:
@@ -291,6 +340,8 @@ func _fade_track(channel: AudioStreamPlayer) -> void:
 func play_theme(path: String, from_seconds: float = -1.0) -> void:
 	if _closing:
 		return
+	if path != _field:
+		_set_pressure(false)
 	if path == CAMP:
 		clear_battle_warnings()
 		_ducked = false
@@ -397,6 +448,11 @@ func quit_game(exit_code: int = 0) -> void:
 	get_tree().quit(exit_code)
 
 
+func play_bear(id: String) -> void:
+	if Settings.volumes["menu"] > 0 and id in CharacterData.ORDER:
+		_play_voice("bear_" + id, _pitch_variation.randf_range(0.97, 1.03), -5.0, "menu", "bear", 480, 1)
+
+
 func play(name: String, pitch: float = 1.0, db: float = 0.0, source_x: float = 0.0) -> void:
 	var mix: Array = COMBAT_MIX.get(name, [30, 0.0])
 	var group := "menu" if name in MENU_SOUNDS else "combat"
@@ -411,6 +467,8 @@ func play(name: String, pitch: float = 1.0, db: float = 0.0, source_x: float = 0
 		var bus := "combat_fx" if group == "combat" and priority < 4 else group
 		if priority == 0:
 			bus = "combat_repeats"
+			if name in ["hit", "kill", "shoot", "critical"]:
+				pitch *= _pitch_variation.randf_range(0.955, 1.045)
 		elif name == "hurt" and Settings.directional_audio and absf(source_x) > 0.5:
 			bus = "hurt_left" if source_x < 0.0 else "hurt_right"
 		var played := _play_voice(name, pitch, db + float(mix[1]), bus, name, int(mix[0]), priority)
@@ -611,6 +669,7 @@ func _music_target() -> float:
 
 func duck_music(on: bool) -> void:
 	if on:
+		_set_pressure(false)
 		_clear_pickups()
 	_ducked = on
 	_duck_to(_music_target(), 0.35)
@@ -639,6 +698,7 @@ func _duck_to(db: float, duration: float) -> void:
 
 
 func stop_music(fade: float = 1.0) -> void:
+	_set_pressure(false)
 	if _music_tween != null and _music_tween.is_valid():
 		_music_tween.kill()
 	_music_tween = create_tween()

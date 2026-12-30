@@ -80,7 +80,7 @@ const WEAPONS := {
 	"satellite": {
 		"name": "위성 드론",
 		"tag": "ORBIT DRONE",
-		"desc": "달빛 위성이 곰 주위를 돌며 접근하는 적을 베어냅니다.",
+		"desc": "냉기 위성이 곰 주위를 돌며 접근하는 적을 밀어냅니다.",
 		"icon": "res://assets/art/ui/icon_satellite.png",
 		"scene": "res://scripts/weapons/satellite_weapon.gd",
 		"max_level": 6,
@@ -152,12 +152,12 @@ const WEAPON_STATS := {
 		{"cooldown": 0.43, "damage": 36.0, "count": 3, "speed": 530.0, "pierce": 2},
 	],
 	"satellite": [
-		{"damage": 12.0, "count": 1, "radius": 48.0, "spin": 2.8, "hit_cd": 0.50},
-		{"damage": 16.0, "count": 1, "radius": 52.0, "spin": 3.1, "hit_cd": 0.46},
-		{"damage": 20.0, "count": 2, "radius": 56.0, "spin": 3.4, "hit_cd": 0.43},
-		{"damage": 25.0, "count": 2, "radius": 60.0, "spin": 3.7, "hit_cd": 0.40},
-		{"damage": 31.0, "count": 3, "radius": 65.0, "spin": 4.1, "hit_cd": 0.36},
-		{"damage": 38.0, "count": 3, "radius": 72.0, "spin": 4.5, "hit_cd": 0.32},
+		{"damage": 12.0, "count": 2, "radius": 48.0, "spin": 2.8, "hit_cd": 0.50},
+		{"damage": 16.0, "count": 2, "radius": 52.0, "spin": 3.1, "hit_cd": 0.46},
+		{"damage": 20.0, "count": 3, "radius": 56.0, "spin": 3.4, "hit_cd": 0.43},
+		{"damage": 25.0, "count": 3, "radius": 60.0, "spin": 3.7, "hit_cd": 0.40},
+		{"damage": 31.0, "count": 4, "radius": 65.0, "spin": 4.1, "hit_cd": 0.36},
+		{"damage": 38.0, "count": 4, "radius": 72.0, "spin": 4.5, "hit_cd": 0.32},
 	],
 	"pulse": [
 		{"cooldown": 3.0, "damage": 16.0, "radius": 96.0, "knock": 130.0},
@@ -2151,6 +2151,8 @@ static func enemy_exists(id: String) -> bool:
 
 static func boss_advice(kind: String) -> String:
 	match kind:
+		"scout":
+			return "원형 탄막의 틈 표시를 따라 이동하세요. 폭주 뒤에는 탄이 늘어납니다."
 		"charger":
 			return "돌진 경로와 직각으로 피하거나 엄폐물 뒤로 이동하세요."
 		"caster":
@@ -2373,8 +2375,9 @@ static func boss_stats(enemy: Dictionary, stage_id: String, diff_id: String) -> 
 		damage *= 1.0 + step * 0.035
 		var chapter := chapter_boss_for_stage(stage_id)
 		if not chapter.is_empty():
-			hp *= float(chapter.get("hp_mult", 2.8))
-			damage *= float(chapter.get("damage_mult", 1.35))
+			# 10전장도 격파 시간은 70초다. 고유기 추가와 함께 겹치는 능력치 급등을 완화한다.
+			hp *= _soft_limit(float(chapter["hp_mult"]), 1.75, 3.0)
+			damage *= _soft_limit(float(chapter["damage_mult"]), 1.18, 1.5)
 	return {"hp": hp, "damage": damage}
 
 
