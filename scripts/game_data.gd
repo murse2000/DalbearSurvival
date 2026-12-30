@@ -4,6 +4,9 @@ extends RefCounted
 ## All balance data in one place. Pure static data, no nodes.
 
 const ARENA_HALF := 1700.0
+const PLAYER_LIMIT := ARENA_HALF - 30.0
+const PLAYER_PROJECTILE_TARGET := Vector2(0, -12)
+const PLAYER_PROJECTILE_PADDING := 2.0
 const DEFAULT_DURATION := 240.0
 const STAGE_ORDER := ["forest", "hive", "ship", "crater", "void",
 	"dunes", "frost", "mire", "ruins", "citadel", "trench", "sunspot", "maze", "orbit", "dawn",
@@ -68,7 +71,7 @@ const WEAPONS := {
 	"moon_shot": {
 		"name": "달빛 탄환",
 		"tag": "MOON SHOT",
-		"desc": "가장 가까운 외계인을 향해 달빛 탄환을 발사합니다.",
+		"desc": "가까운 적 중 엄폐물에 가리지 않은 적을 먼저 노립니다.",
 		"icon": "res://assets/art/ui/icon_moon_shot.png",
 		"scene": "res://scripts/weapons/moon_shot_weapon.gd",
 		"max_level": 6,
@@ -86,7 +89,7 @@ const WEAPONS := {
 	"pulse": {
 		"name": "문 펄스",
 		"tag": "MOON PULSE",
-		"desc": "달빛 충격파를 방출해 주변의 적을 밀쳐내고 피해를 줍니다.",
+		"desc": "달빛 충격파로 주변 적을 밀치고 피해를 줍니다.",
 		"icon": "res://assets/art/ui/icon_pulse.png",
 		"scene": "res://scripts/weapons/pulse_weapon.gd",
 		"max_level": 6,
@@ -95,7 +98,7 @@ const WEAPONS := {
 	"laser": {
 		"name": "성광 레이저",
 		"tag": "STAR LASER",
-		"desc": "가장 가까운 적을 향해 관통하는 별빛 레이저를 발사합니다.",
+		"desc": "가장 가까운 적에게 관통 레이저를 발사합니다.",
 		"icon": "res://assets/art/ui/icon_laser.png",
 		"scene": "res://scripts/weapons/laser_weapon.gd",
 		"max_level": 6,
@@ -113,7 +116,7 @@ const WEAPONS := {
 	"chain": {
 		"name": "성운 연쇄",
 		"tag": "NEBULA CHAIN",
-		"desc": "성운 전류가 적들 사이를 연쇄로 튕기며 감전시킵니다.",
+		"desc": "가까운 적부터 전류가 튕기며 감전시킵니다. 추가 줄기는 사거리 안의 보스를 우선합니다.",
 		"icon": "res://assets/art/ui/icon_chain.png",
 		"scene": "res://scripts/weapons/chain_weapon.gd",
 		"max_level": 6,
@@ -122,7 +125,7 @@ const WEAPONS := {
 	"singularity": {
 		"name": "월식 특이점",
 		"tag": "ECLIPSE SINGULARITY",
-		"desc": "작은 월식을 소환해 적을 끌어당기고 붕괴시킵니다.",
+		"desc": "적을 끌어당기며 중심부에 지속 피해를 주고 폭발합니다.",
 		"icon": "res://assets/art/ui/icon_singularity.png",
 		"scene": "res://scripts/weapons/singularity_weapon.gd",
 		"max_level": 6,
@@ -149,12 +152,12 @@ const WEAPON_STATS := {
 		{"cooldown": 0.43, "damage": 36.0, "count": 3, "speed": 530.0, "pierce": 2},
 	],
 	"satellite": [
-		{"damage": 8.0, "count": 1, "radius": 48.0, "spin": 2.1, "hit_cd": 0.50},
-		{"damage": 10.0, "count": 1, "radius": 52.0, "spin": 2.3, "hit_cd": 0.46},
-		{"damage": 13.0, "count": 2, "radius": 56.0, "spin": 2.5, "hit_cd": 0.43},
-		{"damage": 17.0, "count": 2, "radius": 60.0, "spin": 2.7, "hit_cd": 0.40},
-		{"damage": 22.0, "count": 3, "radius": 65.0, "spin": 3.0, "hit_cd": 0.36},
-		{"damage": 29.0, "count": 3, "radius": 72.0, "spin": 3.3, "hit_cd": 0.32},
+		{"damage": 12.0, "count": 1, "radius": 48.0, "spin": 2.8, "hit_cd": 0.50},
+		{"damage": 16.0, "count": 1, "radius": 52.0, "spin": 3.1, "hit_cd": 0.46},
+		{"damage": 20.0, "count": 2, "radius": 56.0, "spin": 3.4, "hit_cd": 0.43},
+		{"damage": 25.0, "count": 2, "radius": 60.0, "spin": 3.7, "hit_cd": 0.40},
+		{"damage": 31.0, "count": 3, "radius": 65.0, "spin": 4.1, "hit_cd": 0.36},
+		{"damage": 38.0, "count": 3, "radius": 72.0, "spin": 4.5, "hit_cd": 0.32},
 	],
 	"pulse": [
 		{"cooldown": 3.0, "damage": 16.0, "radius": 96.0, "knock": 130.0},
@@ -205,34 +208,34 @@ const WEAPON_STATS := {
 		{"damage": 45.0, "count": 5, "radius": 92.0, "spin": 4.8, "hit_cd": 0.22, "wave_cd": 2.5, "wave_damage": 96.0},
 	],
 	"moon_barrage": [
-		{"cooldown": 2.8, "damage": 58.0, "strikes": 3, "radius": 68.0},
+		{"cooldown": 1.35, "damage": 116.0, "strikes": 3, "radius": 76.0, "reach": 620.0},
 	],
 	"orbit_constellation": [
-		{"damage": 20.0, "count": 6, "radius": 82.0, "spin": 3.6, "hit_cd": 0.24,
+		{"damage": 38.0, "count": 6, "radius": 82.0, "spin": 4.5, "hit_cd": 0.24,
 			"chain_cd": 2.4, "chain_damage": 34.0, "chain_range": 150.0, "chain_count": 5},
 	],
 	"gravity_collapse": [
-		{"cooldown": 4.6, "damage": 95.0, "radius": 205.0, "pull_radius": 300.0,
+		{"cooldown": 2.6, "damage": 136.0, "radius": 205.0, "pull_radius": 300.0,
 			"pull_time": 0.8, "pull_speed": 220.0, "knock": 320.0},
 	],
 	"nebula_slash": [
-		{"cooldown": 1.7, "damage": 52.0, "width": 26.0, "length": 700.0, "beams": 3},
+		{"cooldown": 1.3, "damage": 118.0, "side_damage": 64.0, "width": 38.0, "length": 700.0, "beams": 3},
 	],
 	"galaxy_meteor": [
 		{"cooldown": 1.7, "damage": 92.0, "radius": 84.0, "strikes": 5,
-			"burn_damage": 22.0, "pull_radius": 150.0},
+			"burn_damage": 22.0, "pull_radius": 150.0, "reach": 700.0},
 	],
 	"life_circuit": [
 		{"cooldown": 1.5, "damage": 120.0, "chains": 3, "jumps": 8, "range": 260.0,
 			"heal": 1.2, "max_heal": 12.0},
 	],
 	"singularity_dash": [
-		{"cooldown": 4.2, "damage": 168.0, "radius": 138.0, "pull_radius": 210.0,
-			"pull_time": 0.95, "pull_speed": 210.0, "tick_damage": 12.0,
+		{"cooldown": 3.2, "damage": 260.0, "radius": 172.0, "pull_radius": 360.0,
+			"pull_time": 1.15, "pull_speed": 300.0, "tick_damage": 18.0,
 			"tick_interval": 0.15, "travel_speed": 260.0},
 	],
 	"moonlight_tempest": [
-		{"damage": 38.0, "count": 7, "radius": 102.0, "spin": 5.2, "hit_cd": 0.2,
+		{"damage": 45.0, "count": 7, "radius": 102.0, "spin": 5.2, "hit_cd": 0.2,
 			"wave_cd": 2.2, "wave_damage": 108.0, "wave_heal": 4.0},
 	],
 }
@@ -700,52 +703,52 @@ const ENEMIES := {
 		"height": 42.0, "color": Color(0.74, 0.52, 0.26), "flying": true, "behavior": "sentinel",
 	},
 	"mirror_wisp": {
-		"name": "거울 도깨비불", "hp": 180.0, "speed": 92.0, "damage": 34.0, "xp": 34,
+		"name": "거울 도깨비불", "hp": 102.0, "speed": 92.0, "damage": 24.0, "xp": 34,
 		"radius": 14.0, "texture": "res://assets/art/char/new_enemy_mirror_wisp.png",
 		"height": 40.0, "color": Color(0.6, 0.92, 0.98), "flying": true, "behavior": "spitter",
 	},
 	"glass_hound": {
-		"name": "유리 사냥개", "hp": 280.0, "speed": 78.0, "damage": 38.0, "xp": 38,
+		"name": "유리 사냥개", "hp": 128.0, "speed": 78.0, "damage": 26.0, "xp": 38,
 		"radius": 17.0, "texture": "res://assets/art/char/new_enemy_glass_hound.png",
 		"height": 48.0, "color": Color(0.66, 0.86, 0.94), "flying": false, "behavior": "brute",
 	},
 	"chrono_moth": {
-		"name": "시계 나방", "hp": 200.0, "speed": 100.0, "damage": 35.0, "xp": 36,
+		"name": "시계 나방", "hp": 115.0, "speed": 100.0, "damage": 25.0, "xp": 36,
 		"radius": 14.0, "texture": "res://assets/art/char/new_enemy_chrono_moth.png",
 		"height": 40.0, "color": Color(0.86, 0.7, 0.4), "flying": true, "behavior": "phase",
 	},
 	"time_warden": {
-		"name": "시간 파수병", "hp": 320.0, "speed": 55.0, "damage": 42.0, "xp": 42,
+		"name": "시간 파수병", "hp": 158.0, "speed": 55.0, "damage": 28.0, "xp": 42,
 		"radius": 19.0, "texture": "res://assets/art/char/new_enemy_time_warden.png",
 		"height": 54.0, "color": Color(0.72, 0.58, 0.38), "flying": false, "behavior": "sentinel",
 	},
 	"grave_larva": {
-		"name": "성해 유충", "hp": 220.0, "speed": 70.0, "damage": 36.0, "xp": 38,
+		"name": "성해 유충", "hp": 134.0, "speed": 70.0, "damage": 26.0, "xp": 38,
 		"radius": 15.0, "texture": "res://assets/art/char/new_enemy_grave_larva.png",
 		"height": 42.0, "color": Color(0.56, 0.42, 0.72), "flying": false, "behavior": "burrower",
 	},
 	"star_corpse": {
-		"name": "별의 잔해", "hp": 400.0, "speed": 42.0, "damage": 46.0, "xp": 46,
+		"name": "별의 잔해", "hp": 196.0, "speed": 42.0, "damage": 31.0, "xp": 46,
 		"radius": 21.0, "texture": "res://assets/art/char/new_enemy_star_corpse.png",
 		"height": 60.0, "color": Color(0.52, 0.56, 0.82), "flying": false, "behavior": "brute",
 	},
 	"moon_priest": {
-		"name": "월광 사제", "hp": 240.0, "speed": 64.0, "damage": 39.0, "xp": 40,
+		"name": "월광 사제", "hp": 154.0, "speed": 64.0, "damage": 28.0, "xp": 40,
 		"radius": 16.0, "texture": "res://assets/art/char/new_enemy_moon_priest.png",
 		"height": 46.0, "color": Color(0.86, 0.74, 0.5), "flying": false, "behavior": "spitter",
 	},
 	"heart_guard": {
-		"name": "심장 수호병", "hp": 420.0, "speed": 48.0, "damage": 49.0, "xp": 50,
+		"name": "심장 수호병", "hp": 224.0, "speed": 48.0, "damage": 34.0, "xp": 50,
 		"radius": 22.0, "texture": "res://assets/art/char/new_enemy_heart_guard.png",
 		"height": 62.0, "color": Color(0.74, 0.46, 0.54), "flying": false, "behavior": "brute",
 	},
 	"genesis_seraph": {
-		"name": "태초 세라핌", "hp": 280.0, "speed": 105.0, "damage": 43.0, "xp": 46,
+		"name": "태초 세라핌", "hp": 180.0, "speed": 105.0, "damage": 31.0, "xp": 46,
 		"radius": 17.0, "texture": "res://assets/art/char/new_enemy_genesis_seraph.png",
 		"height": 48.0, "color": Color(0.96, 0.88, 0.62), "flying": true, "behavior": "phase",
 	},
 	"first_dawn": {
-		"name": "첫 새벽의 그림자", "hp": 500.0, "speed": 52.0, "damage": 54.0, "xp": 56,
+		"name": "첫 새벽의 그림자", "hp": 260.0, "speed": 52.0, "damage": 37.0, "xp": 56,
 		"radius": 23.0, "texture": "res://assets/art/char/new_enemy_first_dawn.png",
 		"height": 66.0, "color": Color(0.86, 0.68, 0.4), "flying": false, "behavior": "brute",
 	},
@@ -1192,6 +1195,22 @@ const DESTRUCTIBLES := {
 		"texture": "res://assets/art/world/ship_wall.png", "radius": 34.0,
 		"hp": 330.0, "color": Color(0.55, 0.78, 0.82), "drop": 4, "burst": "",
 	},
+	"crater_boulder": {
+		"texture": "res://assets/art/world/rock_1.png", "radius": 28.0,
+		"hp": 210.0, "color": Color(1.0, 0.53, 0.28), "drop": 3, "burst": "",
+	},
+	"crater_spire": {
+		"texture": "res://assets/art/world/hive_pillar.png", "radius": 22.0,
+		"hp": 135.0, "color": Color(1.0, 0.42, 0.18), "drop": 2, "burst": "shard",
+	},
+	"void_reactor": {
+		"texture": "res://assets/art/world/ship_console.png", "radius": 24.0,
+		"hp": 165.0, "color": Color(0.66, 0.54, 1.0), "drop": 2, "burst": "shock",
+	},
+	"void_crystal": {
+		"texture": "res://assets/art/world/alien_crystal.png", "radius": 20.0,
+		"hp": 115.0, "color": Color(0.85, 0.42, 1.0), "drop": 2, "burst": "shard",
+	},
 	"relic_dunes_a": {
 		"texture": "res://assets/art/world/relic_dunes_a.png", "radius": 28.0,
 		"hp": 210.0, "color": Color(0.86, 0.5, 0.24), "drop": 3, "burst": "",
@@ -1322,7 +1341,7 @@ const EVOLUTIONS := {
 		"tag": "MOON BARRAGE",
 		"passive": "core",
 		"passive_level": 3,
-		"desc": "가장 가까운 무리에 유성 달빛 3발을 소환해 폭격합니다.",
+		"desc": "달빛 3발을 폭격합니다. 사거리 안에 보스나 중간 보스가 있으면 2발을 우선 배정합니다.",
 		"icon": "res://assets/art/ui/icon_evo_barrage.png",
 		"color": Color(1.0, 0.86, 0.42),
 		"scene": "res://scripts/weapons/moon_barrage_weapon.gd",
@@ -1366,7 +1385,7 @@ const EVOLUTIONS := {
 		"tag": "GALAXY METEOR",
 		"passive": "magnet",
 		"passive_level": 3,
-		"desc": "보랏빛 유성 5발이 적을 끌어당긴 뒤 폭발하고 잔불을 남깁니다.",
+		"desc": "유성 5발로 적을 끌어당겨 폭발과 잔불 피해를 줍니다. 보스나 중간 보스에 2발을 먼저 배정하고 다른 무리를 노린 뒤 남은 유성도 보스에 집중합니다.",
 		"icon": "res://assets/art/ui/icon_evo_galaxy.png",
 		"color": Color(0.86, 0.58, 1.0),
 		"scene": "res://scripts/weapons/galaxy_meteor_weapon.gd",
@@ -1377,7 +1396,7 @@ const EVOLUTIONS := {
 		"tag": "LIFE CIRCUIT",
 		"passive": "nano",
 		"passive_level": 3,
-		"desc": "초록 생명 전류가 적을 연쇄로 감전시키고 맞힌 수만큼 체력을 회복합니다.",
+		"desc": "추가 줄기는 보스를 우선합니다. 적중할 때마다 체력을 회복하며 모든 줄기가 회복 상한을 공유합니다.",
 		"icon": "res://assets/art/ui/icon_evo_life.png",
 		"color": Color(0.55, 1.0, 0.72),
 		"scene": "res://scripts/weapons/life_circuit_weapon.gd",
@@ -1399,7 +1418,7 @@ const EVOLUTIONS := {
 		"tag": "MOONLIGHT TEMPEST",
 		"passive": "heart",
 		"passive_level": 3,
-		"desc": "일곱 칼날이 더 넓게 회전하고, 참격파가 적중할 때마다 체력을 회복합니다.",
+		"desc": "일곱 칼날이 넓게 회전합니다. 참격파가 적을 맞히면 적 수와 관계없이 한 번 회복합니다.",
 		"icon": "res://assets/art/ui/icon_evo_tempest.png",
 		"color": Color(1.0, 0.86, 0.48),
 		"scene": "res://scripts/weapons/moonlight_tempest_weapon.gd",
@@ -1429,7 +1448,8 @@ const STAGES := {
 		"music_pitch": 1.0,
 		"tint": Color(0.86, 0.94, 1.06),
 		"accent": Color(0.55, 0.886, 0.729),
-		"thumb": "res://assets/art/ui/stage_forest.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(4, 4, 366, 196),
 		"goal": "새벽까지",
 		"warnings": [[55.0, "외계 증원 부대 접근"], [120.0, "회색 침략자 상륙"]],
 	},
@@ -1450,7 +1470,8 @@ const STAGES := {
 		"music_pitch": 0.9,
 		"tint": Color(0.97, 0.84, 1.06),
 		"accent": Color(0.78, 0.5, 0.92),
-		"thumb": "res://assets/art/ui/stage_hive.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(377, 4, 366, 196),
 		"goal": "군체 붕괴까지",
 		"warnings": [[50.0, "포자 폭풍이 몰아친다"], [118.0, "군체가 깨어난다"]],
 	},
@@ -1471,7 +1492,8 @@ const STAGES := {
 		"music_pitch": 1.08,
 		"tint": Color(0.84, 0.97, 1.04),
 		"accent": Color(0.42, 0.9, 0.86),
-		"thumb": "res://assets/art/ui/stage_ship.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(751, 4, 366, 196),
 		"goal": "탈출까지",
 		"warnings": [[50.0, "격벽이 닫힌다"], [118.0, "경비 병력이 깨어난다"]],
 	},
@@ -1494,7 +1516,8 @@ const STAGES := {
 		"music_pitch": 0.82,
 		"tint": Color(1.12, 0.78, 0.70),
 		"accent": Color(1.0, 0.46, 0.24),
-		"thumb": "res://assets/art/ui/stage_crater.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(1124, 4, 366, 196),
 		"goal": "균열 봉쇄까지",
 		"warnings": [[50.0, "용암이 솟구친다"], [118.0, "재의 군단이 깨어난다"]],
 	},
@@ -1517,7 +1540,8 @@ const STAGES := {
 		"music_pitch": 1.18,
 		"tint": Color(0.78, 0.72, 1.12),
 		"accent": Color(0.62, 0.42, 1.0),
-		"thumb": "res://assets/art/ui/stage_void.png",
+		"thumb": "res://assets/art/ui/cosmos.png",
+		"thumb_region": Rect2(3, 3, 965, 532),
 		"goal": "월식 종결까지",
 		"warnings": [[50.0, "달빛이 꺼진다"], [118.0, "공허가 열린다"]],
 	},
@@ -1530,7 +1554,8 @@ const STAGES := {
 		"minibosses": [[105.0, "dune_queen"]],
 		"hp_scale": 2.05, "damage_scale": 1.50, "spawn_scale": 0.82, "music_pitch": 0.78,
 		"tint": Color(1.16, 0.72, 0.58), "accent": Color(1.0, 0.38, 0.18),
-		"thumb": "res://assets/art/ui/stage_dunes.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(4, 208, 366, 196),
 		"ground": "res://assets/art/world/ground_dunes.png",
 		"goal": "사막 봉쇄까지",
 		"warnings": [[50.0, "모래 폭풍이 몰아친다"], [118.0, "발톱 군단이 솟아난다"]],
@@ -1544,7 +1569,8 @@ const STAGES := {
 		"minibosses": [[105.0, "frost_colossus"]],
 		"hp_scale": 2.22, "damage_scale": 1.56, "spawn_scale": 0.80, "music_pitch": 1.22,
 		"tint": Color(0.72, 0.86, 1.18), "accent": Color(0.45, 0.82, 1.0),
-		"thumb": "res://assets/art/ui/stage_frost.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(377, 208, 366, 196),
 		"ground": "res://assets/art/world/ground_frost.png",
 		"goal": "호수 동결까지",
 		"warnings": [[50.0, "호수가 얼어붙는다"], [118.0, "서리 거인이 깨어난다"]],
@@ -1558,7 +1584,8 @@ const STAGES := {
 		"minibosses": [[105.0, "mire_mother"]],
 		"hp_scale": 2.42, "damage_scale": 1.62, "spawn_scale": 0.78, "music_pitch": 0.86,
 		"tint": Color(0.92, 1.12, 0.62), "accent": Color(0.58, 0.94, 0.38),
-		"thumb": "res://assets/art/ui/stage_mire.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(751, 208, 366, 196),
 		"ground": "res://assets/art/world/ground_mire.png",
 		"goal": "독원 정화까지",
 		"warnings": [[50.0, "독안개가 번진다"], [118.0, "둥지가 부풀어 오른다"]],
@@ -1572,7 +1599,8 @@ const STAGES := {
 		"minibosses": [[105.0, "iron_executor"]],
 		"hp_scale": 2.64, "damage_scale": 1.69, "spawn_scale": 0.76, "music_pitch": 1.04,
 		"tint": Color(0.72, 0.88, 0.98), "accent": Color(0.52, 0.78, 0.9),
-		"thumb": "res://assets/art/ui/stage_ruins.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(1124, 208, 366, 196),
 		"ground": "res://assets/art/world/ground_ruins.png",
 		"goal": "폐허 정리까지",
 		"warnings": [[50.0, "기계 군단이 기동한다"], [118.0, "집행자가 내려온다"]],
@@ -1586,7 +1614,8 @@ const STAGES := {
 		"minibosses": [[105.0, "citadel_guardian"]],
 		"hp_scale": 2.88, "damage_scale": 1.76, "spawn_scale": 0.74, "music_pitch": 1.16,
 		"tint": Color(0.84, 0.70, 1.16), "accent": Color(0.72, 0.48, 1.0),
-		"thumb": "res://assets/art/ui/stage_citadel.png",
+		"thumb": "res://assets/art/ui/cosmos.png",
+		"thumb_region": Rect2(3, 543, 965, 532),
 		"ground": "res://assets/art/world/ground_citadel.png",
 		"goal": "성채 함락까지",
 		"warnings": [[50.0, "성벽이 닫힌다"], [118.0, "수호자가 왕좌에서 내려온다"]],
@@ -1600,7 +1629,8 @@ const STAGES := {
 		"minibosses": [[105.0, "trench_devourer"]],
 		"hp_scale": 3.14, "damage_scale": 1.84, "spawn_scale": 0.72, "music_pitch": 0.74,
 		"tint": Color(0.66, 0.50, 0.88), "accent": Color(0.56, 0.32, 0.92),
-		"thumb": "res://assets/art/ui/stage_trench.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(4, 412, 366, 196),
 		"ground": "res://assets/art/world/ground_trench.png",
 		"goal": "해구 봉인까지",
 		"warnings": [[50.0, "해구가 갈라진다"], [118.0, "심연 포식자가 솟아오른다"]],
@@ -1614,7 +1644,8 @@ const STAGES := {
 		"minibosses": [[105.0, "solar_tyrant"]],
 		"hp_scale": 3.42, "damage_scale": 1.92, "spawn_scale": 0.70, "music_pitch": 0.88,
 		"tint": Color(1.20, 0.66, 0.40), "accent": Color(1.0, 0.56, 0.16),
-		"thumb": "res://assets/art/ui/stage_sunspot.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(377, 412, 366, 196),
 		"ground": "res://assets/art/world/ground_sunspot.png",
 		"goal": "흑점 소멸까지",
 		"warnings": [[50.0, "태양풍이 몰아친다"], [118.0, "흑점의 군주가 강림한다"]],
@@ -1628,7 +1659,8 @@ const STAGES := {
 		"minibosses": [[105.0, "maze_oracle"]],
 		"hp_scale": 3.72, "damage_scale": 2.00, "spawn_scale": 0.68, "music_pitch": 1.24,
 		"tint": Color(0.68, 0.62, 1.20), "accent": Color(0.56, 0.42, 1.0),
-		"thumb": "res://assets/art/ui/stage_maze.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(751, 412, 366, 196),
 		"ground": "res://assets/art/world/ground_maze.png",
 		"goal": "미궁 탈출까지",
 		"warnings": [[50.0, "별길이 접힌다"], [118.0, "현자가 모습을 드러낸다"]],
@@ -1642,7 +1674,8 @@ const STAGES := {
 		"minibosses": [[105.0, "orbit_breaker"]],
 		"hp_scale": 4.04, "damage_scale": 2.08, "spawn_scale": 0.66, "music_pitch": 1.12,
 		"tint": Color(0.76, 0.92, 1.10), "accent": Color(0.42, 0.94, 0.94),
-		"thumb": "res://assets/art/ui/stage_orbit.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(1124, 412, 366, 196),
 		"ground": "res://assets/art/world/ground_orbit.png",
 		"goal": "궤도 사수까지",
 		"warnings": [[50.0, "궤도가 무너진다"], [118.0, "파괴자가 전면에 선다"]],
@@ -1656,7 +1689,8 @@ const STAGES := {
 		"minibosses": [[105.0, "dawn_seraph"]],
 		"hp_scale": 4.40, "damage_scale": 2.18, "spawn_scale": 0.64, "music_pitch": 1.30,
 		"tint": Color(1.10, 0.86, 0.54), "accent": Color(1.0, 0.78, 0.34),
-		"thumb": "res://assets/art/ui/stage_dawn.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(900, 821, 290, 225),
 		"ground": "res://assets/art/world/ground_dawn.png",
 		"goal": "새벽을 맞이하라",
 		"warnings": [[50.0, "새벽의 문이 열린다"], [118.0, "모든 밤이 한곳으로 모인다"]],
@@ -1670,7 +1704,8 @@ const STAGES := {
 		"minibosses": [[105.0, "mirror_warden"]],
 		"hp_scale": 4.70, "damage_scale": 1.50, "spawn_scale": 0.66, "music_pitch": 1.34,
 		"tint": Color(0.74, 1.02, 1.16), "accent": Color(0.46, 0.88, 1.0),
-		"thumb": "res://assets/art/ui/stage_mirror.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(4, 616, 366, 196),
 		"ground": "res://assets/art/world/ground_mirror.png",
 		"goal": "거울계 봉인까지",
 		"warnings": [[50.0, "거울이 갈라진다"], [118.0, "비친 존재가 걸어 나온다"]],
@@ -1684,7 +1719,8 @@ const STAGES := {
 		"minibosses": [[105.0, "chrono_devourer"]],
 		"hp_scale": 5.00, "damage_scale": 1.52, "spawn_scale": 0.66, "music_pitch": 1.03,
 		"tint": Color(1.10, 0.94, 0.62), "accent": Color(0.96, 0.72, 0.32),
-		"thumb": "res://assets/art/ui/stage_chrono.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(377, 616, 366, 196),
 		"ground": "res://assets/art/world/ground_chrono.png",
 		"goal": "시간선 복원까지",
 		"warnings": [[50.0, "시간이 거꾸로 흐른다"], [118.0, "예언자가 종을 울린다"]],
@@ -1698,7 +1734,8 @@ const STAGES := {
 		"minibosses": [[105.0, "grave_collector"]],
 		"hp_scale": 5.30, "damage_scale": 1.55, "spawn_scale": 0.66, "music_pitch": 0.86,
 		"tint": Color(0.78, 0.72, 1.14), "accent": Color(0.66, 0.52, 0.92),
-		"thumb": "res://assets/art/ui/stage_grave.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(751, 616, 366, 196),
 		"ground": "res://assets/art/world/ground_grave.png",
 		"goal": "별의 안식을까지",
 		"warnings": [[50.0, "별들이 하나씩 꺼진다"], [118.0, "장례 행렬이 시작된다"]],
@@ -1712,7 +1749,8 @@ const STAGES := {
 		"minibosses": [[105.0, "moon_captain"]],
 		"hp_scale": 5.60, "damage_scale": 1.60, "spawn_scale": 0.66, "music_pitch": 1.18,
 		"tint": Color(1.16, 0.82, 0.86), "accent": Color(0.94, 0.56, 0.64),
-		"thumb": "res://assets/art/ui/stage_heart.png",
+		"thumb": "res://assets/art/ui/fronts.png",
+		"thumb_region": Rect2(1124, 616, 366, 196),
 		"ground": "res://assets/art/world/ground_heart.png",
 		"goal": "심장 박동 정지까지",
 		"warnings": [[50.0, "달빛이 붉게 맥동한다"], [118.0, "심장이 주인을 부른다"]],
@@ -1726,7 +1764,8 @@ const STAGES := {
 		"minibosses": [[105.0, "genesis_mother"]],
 		"hp_scale": 6.00, "damage_scale": 1.65, "spawn_scale": 0.66, "music_pitch": 1.40,
 		"tint": Color(1.16, 1.04, 0.72), "accent": Color(1.0, 0.9, 0.58),
-		"thumb": "res://assets/art/ui/stage_genesis.png",
+		"thumb": "res://assets/art/ui/cosmos.png",
+		"thumb_region": Rect2(3, 1083, 965, 532),
 		"ground": "res://assets/art/world/ground_genesis.png",
 		"goal": "태초를 넘어서",
 		"warnings": [[50.0, "첫 새벽이 열린다"], [118.0, "태초의 달이 내려온다"]],
@@ -1870,7 +1909,7 @@ const DAILY_MODIFIERS := [
 		"damage": 1.2, "hp": 0.9, "color": Color(1.0, 0.82, 0.4)},
 	{"id": "magnet", "name": "자력 왜곡", "desc": "자력 범위 -30", "pickup": -30.0,
 		"color": Color(0.72, 0.62, 1.0)},
-	{"id": "elite", "name": "정예 출현", "desc": "정예 확률 +4%", "elite": 0.04,
+	{"id": "elite", "name": "정예 출현", "desc": "정예 확률 최대 +4%p", "elite": 0.04,
 		"color": Color(0.62, 1.0, 0.72)},
 ]
 
@@ -1886,6 +1925,8 @@ const WEAPON_ELEMENTS := {
 	"singularity_dash": "void", "blades": "void",
 }
 
+const ELEMENT_NAMES := {"fire": "화염", "frost": "냉기", "shock": "전격", "void": "공허"}
+const SYNERGY_COOLDOWN := 1.6
 const STATUS_COLORS := {
 	"fire": Color(1.0, 0.48, 0.22),
 	"frost": Color(0.52, 0.82, 1.0),
@@ -1968,6 +2009,7 @@ const DIFFICULTIES := {
 
 const CHAPTER_STAGE_COUNT := 10
 static var _campaign_cache: Array = []
+static var _active_stage: Dictionary = {}
 
 
 static func chapter_of(id: String) -> String:
@@ -2068,6 +2110,31 @@ static func stage_from_chapter_enemy_id(id: String) -> String:
 	return campaign_stage_id(String(STAGE_ORDER[chapter_number - 1]), stage_number)
 
 
+const INVADERS := ["blob", "drone", "grey", "jelly", "mech", "spitter",
+	"bomber", "burrower", "brute", "sentinel", "phase", "splitter"]
+static var _invader_textures := {}
+
+
+static func enemy_filter(texture: Texture2D) -> CanvasItem.TextureFilter:
+	# 고해상도 침략자 시트만 축소 단계를 사용하고 소형 픽셀 원화는 그대로 표시한다.
+	return CanvasItem.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if texture is AtlasTexture else CanvasItem.TEXTURE_FILTER_NEAREST
+
+
+static func enemy_texture(id: String) -> Texture2D:
+	# 전장 카드와 실제 전투가 같은 시트의 같은 칸을 사용한다.
+	var cell := INVADERS.find(id)
+	if cell < 0:
+		return load(String(enemy_data(id)["texture"]))
+	if not _invader_textures.has(id):
+		var atlas := AtlasTexture.new()
+		atlas.atlas = preload("res://assets/art/char/invaders.png")
+		var size := atlas.atlas.get_size() / Vector2(4, 3)
+		atlas.region = Rect2(Vector2(cell % 4, floori(cell / 4.0)) * size, size)
+		atlas.filter_clip = true
+		_invader_textures[id] = atlas
+	return _invader_textures[id]
+
+
 static func enemy_data(id: String) -> Dictionary:
 	if ENEMIES.has(id):
 		return ENEMIES[id]
@@ -2080,6 +2147,40 @@ static func enemy_data(id: String) -> Dictionary:
 static func enemy_exists(id: String) -> bool:
 	return ENEMIES.has(id) or stage_from_chapter_enemy_id(id) != ""
 
+
+
+static func boss_advice(kind: String) -> String:
+	match kind:
+		"charger":
+			return "돌진 경로와 직각으로 피하거나 엄폐물 뒤로 이동하세요."
+		"caster":
+			return "원형 탄막의 틈을 통과한 뒤 순간이동 지점을 피하세요."
+		"captain":
+			return "순간이동 뒤 거리를 벌리고 충격파 원을 벗어나세요."
+		"queen":
+			return "산성탄 사이로 움직이며 발밑의 강타를 피하세요."
+		"ship":
+			return "광선 조준선을 벗어나고 나선탄 사이의 틈을 따라가세요."
+		"fan":
+			return "조준이 끝나면 부채꼴 바깥으로 대시하세요."
+		"mirror":
+			return "양쪽 탄막이 겹치는 중앙에서 벗어나세요."
+		"rain", "grave":
+			return "머리 위 낙하 경로를 보고 옆으로 피하세요."
+		"spiral", "genesis":
+			return "탄막 갈래 사이의 넓은 틈으로 이동하세요."
+		"chrono":
+			return "빠른 탄 뒤에 느린 탄이 오니 복귀를 늦추세요."
+		"beam":
+			return "조준선에서 벗어난 뒤 원형 탄막을 피하세요."
+		"slam":
+			return "발밑의 충격 지점에서 바로 벗어나세요."
+		"heart":
+			return "박동 경고가 뜨면 보스와 거리를 벌리세요."
+		"summon":
+			return "탄막을 피한 뒤 + 안에 서면 소환을 막을 수 있어요."
+		_:
+			return "보스와 거리를 벌려 탄환 사이로 빠져나가세요."
 
 
 static func chapter_boss_data(chapter: String) -> Dictionary:
@@ -2104,21 +2205,21 @@ static func reward_text(reward: Dictionary) -> String:
 			"max_hp":
 				parts.append("최대 체력 +%d" % int(reward[key]))
 			"damage_pct":
-				parts.append("피해 +%d%%" % int(round(float(reward[key]) * 100.0)))
+				parts.append("피해 +%s%%" % String.num(float(reward[key]) * 100.0, 2))
 			"armor":
 				parts.append("방어 +%d" % int(reward[key]))
 			"cooldown_pct":
-				parts.append("공격 대기 -%d%%" % int(round(float(reward[key]) * 100.0)))
+				parts.append("공격 대기 -%s%%" % String.num(float(reward[key]) * 100.0, 2))
 			"crit":
-				parts.append("치명타 +%d%%" % int(round(float(reward[key]) * 100.0)))
+				parts.append("치명타 +%s%%" % String.num(float(reward[key]) * 100.0, 2))
 			"speed_pct":
-				parts.append("이동 속도 +%d%%" % int(round(float(reward[key]) * 100.0)))
+				parts.append("이동 속도 +%s%%" % String.num(float(reward[key]) * 100.0, 2))
 			"pickup":
 				parts.append("자력 +%d" % int(reward[key]))
 			"regen":
 				parts.append("재생 +%.2f/s" % float(reward[key]))
 			"xp_pct":
-				parts.append("경험치 +%d%%" % int(round(float(reward[key]) * 100.0)))
+				parts.append("경험치 +%s%%" % String.num(float(reward[key]) * 100.0, 2))
 	return " · ".join(parts)
 
 
@@ -2134,9 +2235,19 @@ static func stage(id: String) -> Dictionary:
 	out["stage_label"] = "%d-%d" % [int(source.get("num", 1)), number]
 	out["name"] = "%s %s" % [String(source.get("name", "전선")), out["stage_label"]]
 	out["short"] = String(source.get("short", "전선"))
-	out["hp_scale"] = float(source.get("hp_scale", 1.0)) * (1.0 + step * 0.06)
-	out["damage_scale"] = float(source.get("damage_scale", 1.0)) * (1.0 + step * 0.025)
+	# 후반에는 적 기본 능력치도 높아지므로 전장 번호에 따른 추가 배율을 완화한다.
+	var late := smoothstep(5.0, 20.0, float(source["num"]))
+	var hp_growth := 1.0 + step * lerpf(0.06, 0.035, late)
+	var damage_growth := 1.0 + step * lerpf(0.025, 0.015, late)
+	out["hp_scale"] = float(source.get("hp_scale", 1.0)) * hp_growth
+	out["damage_scale"] = float(source.get("damage_scale", 1.0)) * damage_growth
 	out["spawn_scale"] = float(source.get("spawn_scale", 1.0)) * (1.0 - step * 0.006)
+	# 중간 보스는 챕터마다 기본 능력치가 다르므로 같은 챕터 안의 성장분만 더한다.
+	var mini: Dictionary = ENEMIES[source["minibosses"][0][1]]
+	out["mini_hp_mult"] = hp_growth
+	out["mini_damage_mult"] = damage_growth
+	out["mini_hp"] = float(mini.hp) * hp_growth
+	out["mini_damage"] = float(mini.damage) * damage_growth
 	out["is_chapter_boss"] = number == CHAPTER_STAGE_COUNT
 	if number == CHAPTER_STAGE_COUNT:
 		var chapter_boss := chapter_boss_for_stage(id)
@@ -2146,16 +2257,30 @@ static func stage(id: String) -> Dictionary:
 	return out
 
 
+static func stage_view(id: String) -> Dictionary:
+	# 전투에서 공유하는 한 전선만 보관하고 시간표의 각 항목까지 변경을 막는다.
+	if _active_stage.is_empty() or _active_stage["id"] != id:
+		_active_stage = stage(id)
+		for value in _active_stage.values():
+			if value is Array:
+				for item in value:
+					if item is Array:
+						item.make_read_only()
+				value.make_read_only()
+		_active_stage.make_read_only()
+	return _active_stage
+
+
 static func difficulty(id: String) -> Dictionary:
 	return DIFFICULTIES.get(id, DIFFICULTIES["normal"])
 
 
 static func stage_duration(id: String) -> float:
-	return float(stage(id)["duration"])
+	return float(stage_view(id)["duration"])
 
 
 static func stage_boss_time(id: String) -> float:
-	return float(stage(id)["boss_time"])
+	return float(stage_view(id)["boss_time"])
 
 
 static func next_stage_id(id: String) -> String:
@@ -2168,31 +2293,171 @@ static func next_stage_id(id: String) -> String:
 	return ""
 
 
+# 전장 정보에 표시하는 한 번의 적중과 실제 공격이 같은 배율을 사용한다.
+const BOSS_ENRAGE_RATIO := 0.4
+const CHARGE_DAMAGE := 1.6
+const BLAST_DAMAGE := 1.35
+const ACID_DAMAGE := 0.7
+const VOLLEY_DAMAGE := 0.55
+const BEAM_DAMAGE := 1.1
+const BOSS_BEAM_DAMAGE := 0.9
+const SLAM_DAMAGE := 1.25
+const HEART_PULSE_DAMAGE := 0.85
+const RAIN_DAMAGE := 0.5
+const FAN_DAMAGE := 0.45
+const WAVE_DAMAGE := 0.42
+
+
+static func chapter_skill_cooldown(skill: Dictionary, enraged: bool) -> float:
+	return float(skill.get("cooldown", 8.5)) * (0.68 if enraged else 1.0)
+
+
+static func chapter_orb_scale(skill: Dictionary) -> float:
+	var scale := float(skill.get("damage", 0.55))
+	match skill.get("type", "nova"):
+		"beam": return scale * 0.65
+		"summon": return scale * 0.7
+	return scale
+
+
+static func representative_hit(enemy: Dictionary, skill: Dictionary = {}) -> Dictionary:
+	if not skill.is_empty():
+		var title := String(skill["name"])
+		# 광선과 지면 공격은 기본 판정을 사용하고 탄막만 기술별 배율을 적용한다.
+		match skill["type"]:
+			"beam": return {"name": title + " 광선", "scale": BOSS_BEAM_DAMAGE, "orb_scale": chapter_orb_scale(skill)}
+			"slam": return {"name": title, "scale": SLAM_DAMAGE}
+			"heart": return {"name": title, "scale": HEART_PULSE_DAMAGE}
+		return {"name": title + " 탄환", "scale": chapter_orb_scale(skill)}
+	if enemy.get("boss", false):
+		match enemy.get("style", ""):
+			"queen": return {"name": "내려찍기", "scale": SLAM_DAMAGE}
+			"ship", "mirror", "chrono", "genesis": return {"name": "광선", "scale": BOSS_BEAM_DAMAGE}
+			"grave": return {"name": "낙하탄", "scale": RAIN_DAMAGE}
+			"heart": return {"name": "심장 파동", "scale": HEART_PULSE_DAMAGE}
+			_: return {"name": "원형 탄막", "scale": VOLLEY_DAMAGE}
+	match enemy.get("mini_style", enemy.get("behavior", "")):
+		"charger", "brute": return {"name": "돌진", "scale": CHARGE_DAMAGE}
+		"slam", "genesis": return {"name": "내려찍기", "scale": SLAM_DAMAGE}
+		"beam", "sentinel": return {"name": "광선", "scale": BEAM_DAMAGE}
+		"caster", "chrono": return {"name": "원형 탄막", "scale": WAVE_DAMAGE}
+		"mirror": return {"name": "부채꼴 탄막", "scale": FAN_DAMAGE}
+		"grave": return {"name": "낙하탄", "scale": RAIN_DAMAGE}
+		"captain": return {"name": "심장 파동", "scale": HEART_PULSE_DAMAGE}
+		"summon": return {"name": "산성탄", "scale": VOLLEY_DAMAGE}
+		"spitter": return {"name": "산성탄", "scale": ACID_DAMAGE}
+		"bomber": return {"name": "자폭", "scale": BLAST_DAMAGE}
+	return {"name": "접촉", "scale": 1.0}
+
+
+static func boss_drop_xp(enemy: Dictionary, chapter_boss := false) -> int:
+	# 기존 보석 묶음의 총량을 초반 최솟값으로 유지한다.
+	var base := int(enemy["xp"])
+	if enemy.get("mini_boss", false):
+		return maxi(49, base)
+	return maxi(96, roundi(base * 2.5) if chapter_boss else base)
+
+
+static func boss_stats(enemy: Dictionary, stage_id: String, diff_id: String) -> Dictionary:
+	# 전장 정보와 실제 생성이 공유하는 기본값이다. 도전 보정과 무한 회차는 전투에서 적용한다.
+	var diff := difficulty(diff_id)
+	var hp := float(enemy["hp"]) * float(diff["boss"])
+	var damage := float(enemy["damage"]) * float(diff["damage"])
+	if enemy.get("mini_boss", false):
+		var st := stage_view(stage_id)
+		hp *= float(st.mini_hp_mult)
+		damage *= float(st.mini_damage_mult)
+	if enemy.get("boss", false):
+		var step := float(stage_number(stage_id) - 1)
+		hp *= 1.0 + step * 0.07
+		damage *= 1.0 + step * 0.035
+		var chapter := chapter_boss_for_stage(stage_id)
+		if not chapter.is_empty():
+			hp *= float(chapter.get("hp_mult", 2.8))
+			damage *= float(chapter.get("damage_mult", 1.35))
+	return {"hp": hp, "damage": damage}
+
+
+static func _soft_limit(value: float, start: float, ceiling: float) -> float:
+	if value <= start:
+		return value
+	# 경계에서 증가율을 유지하고 이후에도 더 강한 적의 수치가 높도록 한다.
+	var span := ceiling - start
+	return start + span * (value - start) / (span + value - start)
+
+
+static func mob_health(enemy: Dictionary, stage_id: String, t: float, diff_id: String, elite: bool = false) -> float:
+	var st := stage_view(stage_id)
+	var reference := float(st.mini_hp) * float(difficulty(diff_id).boss)
+	var hp := float(enemy.hp) * enemy_hp_mult(stage_id, t, diff_id)
+	hp = _soft_limit(hp, reference * 0.12, reference * 0.32)
+	if elite:
+		hp = _soft_limit(hp * elite_hp_mult(t), reference * 0.45, reference * 0.85)
+	return hp
+
+
+static func mob_damage(enemy: Dictionary, stage_id: String, t: float, diff_id: String) -> float:
+	var st := stage_view(stage_id)
+	var reference := float(st.mini_damage) * float(difficulty(diff_id).damage)
+	var damage := float(enemy.damage) * enemy_damage_mult(stage_id, t, diff_id)
+	# 정예의 최대 1.2배 보정 전 기준이다. 각 공격의 고유 피해 배율은 이후에 적용한다.
+	return _soft_limit(damage, reference * 0.55, reference * 0.80)
+
+
 static func enemy_hp_mult(stage_id: String, t: float, diff_id: String) -> float:
-	var st := stage(stage_id)
+	var st := stage_view(stage_id)
 	var d := difficulty(diff_id)
 	var p := clampf(t / float(st["duration"]), 0.0, 1.0)
 	return (1.0 + p * 1.8) * float(st["hp_scale"]) * float(d["hp"])
 
 
 static func enemy_damage_mult(stage_id: String, t: float, diff_id: String) -> float:
-	var st := stage(stage_id)
+	var st := stage_view(stage_id)
 	var d := difficulty(diff_id)
 	var p := clampf(t / float(st["duration"]), 0.0, 1.0)
 	return (1.0 + p * 0.6) * float(d["damage"]) * float(st.get("damage_scale", 1.0))
 
 
-static func spawn_interval(stage_id: String, t: float, diff_id: String) -> float:
-	var st := stage(stage_id)
+const BOSS_ENTRY_SECONDS := 12.0
+const MINI_ENTRY_SECONDS := 6.0
+
+
+static func spawn_interval(stage_id: String, t: float, diff_id: String, boss_age := INF, mini_age := INF) -> float:
+	var st := stage_view(stage_id)
 	var d := difficulty(diff_id)
 	var p := clampf(t / float(st["duration"]), 0.0, 1.0)
-	# 1.5x the original spawn cadence while keeping difficulty multipliers.
-	return lerpf(1.05, 0.34, p) * float(d["spawn"]) / 1.5 * float(st.get("spawn_scale", 1.0))
+	# 동시 교전 중에는 중간 보스 등장 시의 증원 속도를 넘지 않는다.
+	var cadence := 1.5
+	var mini_entry := 1.2
+	if boss_age < BOSS_ENTRY_SECONDS:
+		cadence = lerpf(1.0, 1.5, smoothstep(0.0, BOSS_ENTRY_SECONDS, boss_age))
+	if mini_age < MINI_ENTRY_SECONDS:
+		cadence = minf(cadence, lerpf(mini_entry, 1.5, smoothstep(0.0, MINI_ENTRY_SECONDS, mini_age)))
+	if is_finite(boss_age) and is_finite(mini_age):
+		cadence = minf(cadence, mini_entry)
+	return lerpf(1.05, 0.34, p) * float(d["spawn"]) / cadence * float(st.get("spawn_scale", 1.0))
 
 
-static func spawn_batch(t: float, duration: float = 240.0) -> int:
+static func spawn_batch_average(t: float, duration: float) -> float:
 	var p := clampf(t / maxf(1.0, duration), 0.0, 1.0)
-	return 1 + int(p * 2.2) + (1 if p > 0.72 else 0)
+	# 한꺼번에 두 배로 뛰던 출현 수를 여러 번의 소환에 나누어 반영한다.
+	return 1.0 + smoothstep(0.39, 0.53, p) + smoothstep(0.71, 0.81, p) + smoothstep(0.86, 0.97, p)
+
+
+static func elite_progress(t: float) -> float:
+	return smoothstep(40.0, 100.0, t)
+
+
+static func elite_chance(t: float, difficulty_rate: float, bonus := 0.0) -> float:
+	return (difficulty_rate + bonus) * elite_progress(t)
+
+
+static func elite_hp_mult(t: float) -> float:
+	return lerpf(2.5, 4.5, elite_progress(t))
+
+
+static func elite_damage_mult(t: float) -> float:
+	return lerpf(1.05, 1.2, elite_progress(t))
 
 
 static func weapon_element(weapon_id: String) -> String:
@@ -2201,6 +2466,10 @@ static func weapon_element(weapon_id: String) -> String:
 
 static func status_color(element: String) -> Color:
 	return STATUS_COLORS.get(element, Color.WHITE)
+
+
+static func synergy_key(combo: Dictionary) -> String:
+	return "%s+%s" % [combo["a"], combo["b"]]
 
 
 static func status_synergy(a: String, b: String) -> Dictionary:
@@ -2221,77 +2490,102 @@ static func stage_spawn_weights(stage_id: String, t: float) -> Dictionary:
 	return weights
 
 
+# 새 적이 처음 등장할 때 기존 무리의 구성을 한 번에 바꾸지 않는다.
+static func _reinforcement_weight(t: float, start: float, weight: float) -> float:
+	return weight * smoothstep(start, start + 8.0, t)
+
+
 static func _chapter_spawn_weights(chapter: String, t: float) -> Dictionary:
 	if NEW_STAGE_ENEMIES.has(chapter):
 		var pair: Array = NEW_STAGE_ENEMIES[chapter]
-		var w := {String(pair[0]): 4.0, String(pair[1]): 3.0}
-		if t > 70.0:
-			w[String(pair[1])] = 4.5
-		if t > 140.0:
-			w[String(pair[0])] = 5.0
-		return w
+		return {
+			String(pair[0]): 4.0 + _reinforcement_weight(t, 140.0, 1.0),
+			String(pair[1]): 3.0 + _reinforcement_weight(t, 70.0, 1.5),
+		}
 	match chapter:
 		"hive":
 			var w := {"spitter": 4.2, "blob": maxf(2.0, 8.0 - t / 50.0), "larva": 3.0}
 			if t > 35.0:
-				w["sporeling"] = 2.4
+				w["sporeling"] = _reinforcement_weight(t, 35.0, 2.4)
 			if t > 25.0:
-				w["bomber"] = 3.0
+				w["bomber"] = _reinforcement_weight(t, 25.0, 3.0)
 			if t > 60.0:
-				w["burrower"] = 3.0
+				w["burrower"] = _reinforcement_weight(t, 60.0, 3.0)
 			if t > 110.0:
-				w["brute"] = 1.8
+				w["brute"] = _reinforcement_weight(t, 110.0, 1.8)
 			if t > 140.0:
-				w["drone"] = 1.6
+				w["drone"] = _reinforcement_weight(t, 140.0, 1.6)
 			return w
 		"ship":
 			var w := {"drone": 4.0, "grey": 3.0, "crawler": 3.0}
-			if t > 55.0:
-				w["nullifier"] = 2.2
 			if t > 25.0:
-				w["splitter"] = 3.2
+				w["splitter"] = _reinforcement_weight(t, 25.0, 3.2)
 			if t > 55.0:
-				w["sentinel"] = 2.5
+				w["nullifier"] = _reinforcement_weight(t, 55.0, 2.2)
+				w["sentinel"] = _reinforcement_weight(t, 55.0, 2.5)
 			if t > 85.0:
-				w["phase"] = 2.8
+				w["phase"] = _reinforcement_weight(t, 85.0, 2.8)
 			if t > 125.0:
-				w["mech"] = 1.6
+				w["mech"] = _reinforcement_weight(t, 125.0, 1.6)
 			return w
 		"crater":
 			var w := {"magma": 3.0, "cinder": 3.5, "spitter": 2.5, "blob": 3.0}
 			if t > 35.0:
-				w["bomber"] = 3.0
+				w["bomber"] = _reinforcement_weight(t, 35.0, 3.0)
 			if t > 70.0:
-				w["brute"] = 2.2
+				w["brute"] = _reinforcement_weight(t, 70.0, 2.2)
 			if t > 105.0:
-				w["sporeling"] = 2.6
+				w["sporeling"] = _reinforcement_weight(t, 105.0, 2.6)
 			if t > 140.0:
-				w["mech"] = 1.6
+				w["mech"] = _reinforcement_weight(t, 140.0, 1.6)
 			return w
 		"void":
 			var w := {"riftling": 3.4, "void_moth": 2.8, "phase": 2.6, "drone": 2.8}
 			if t > 35.0:
-				w["nullifier"] = 2.8
+				w["nullifier"] = _reinforcement_weight(t, 35.0, 2.8)
 			if t > 70.0:
-				w["sentinel"] = 2.4
+				w["sentinel"] = _reinforcement_weight(t, 70.0, 2.4)
 			if t > 105.0:
-				w["splitter"] = 2.6
+				w["splitter"] = _reinforcement_weight(t, 105.0, 2.6)
 			if t > 140.0:
-				w["mech"] = 2.0
+				w["mech"] = _reinforcement_weight(t, 140.0, 2.0)
 			return w
 		_:
 			var w := {"blob": maxf(2.0, 10.0 - t / 40.0), "moth": 2.0}
 			if t > 55.0:
-				w["thorn"] = 2.2
+				w["thorn"] = _reinforcement_weight(t, 55.0, 2.2)
 			if t > 45.0:
-				w["drone"] = 3.5
+				w["drone"] = _reinforcement_weight(t, 45.0, 3.5)
 			if t > 80.0:
-				w["grey"] = 3.8
+				w["grey"] = _reinforcement_weight(t, 80.0, 3.8)
 			if t > 125.0:
-				w["jelly"] = 3.2
+				w["jelly"] = _reinforcement_weight(t, 125.0, 3.2)
 			if t > 165.0:
-				w["mech"] = 2.2
+				w["mech"] = _reinforcement_weight(t, 165.0, 2.2)
 			return w
+
+
+static func obstacle_texture(kind: String) -> Texture2D:
+	if kind in ["forest_tree", "forest_rock"]:
+		var region := AtlasTexture.new()
+		region.atlas = preload("res://assets/art/world/glade_props.png")
+		var half_width := region.atlas.get_width() * 0.5
+		region.region = Rect2(0 if kind == "forest_tree" else half_width, 0, half_width, region.atlas.get_height())
+		region.filter_clip = true
+		return region
+	var data: Dictionary = DESTRUCTIBLES.get(kind, {})
+	return load(String(data.get("texture", "res://assets/art/world/rock_1.png")))
+
+
+static func obstacle_kinds(chapter_id: String) -> Array:
+	if NEW_STAGE_OBSTACLES.has(chapter_id):
+		return NEW_STAGE_OBSTACLES[chapter_id]
+	match chapter_id:
+		"hive": return ["hive_egg", "hive_pod", "hive_coral"]
+		"ship": return ["ship_pod", "ship_console", "ship_wall"]
+		"crater": return ["crater_boulder", "crater_spire"]
+		"void": return ["void_reactor", "void_crystal"]
+	return ["forest_tree", "forest_rock", "forest_crystal"]
 
 
 static func weapon_stats(id: String, level: int) -> Dictionary:
@@ -2300,26 +2594,187 @@ static func weapon_stats(id: String, level: int) -> Dictionary:
 	return arr[idx]
 
 
-static func weapon_detail(id: String, level: int) -> String:
-	var s := weapon_stats(id, level)
+static func chain_damage_factor(previous_hits: int) -> float:
+	return maxf(0.58, 1.0 - float(previous_hits) * 0.075)
+
+
+static func singularity_tick_radius(stats: Dictionary) -> float:
+	return float(stats["pull_radius"]) * 0.65
+
+
+static func gravity_wait(multiplier: float) -> float:
+	# 중력 붕괴는 흡인 동작을 고정하고 폭발 후 대기에서 전체 주기의 단축분을 뺀다.
+	var stats := weapon_stats("gravity_collapse", 1)
+	var pull := float(stats["pull_time"])
+	return (float(stats["cooldown"]) + pull) * multiplier - pull
+
+
+# 전투 카드용 사본에만 배율을 적용한다. 치명타와 적별 효과는 적중 시 결정된다.
+static func _card_stats(id: String, level: int, power: float, cooldown: float) -> Dictionary:
+	var stats := weapon_stats(id, level).duplicate()
+	for key in ["damage", "wave_damage", "side_damage", "burn_damage", "tick_damage", "chain_damage"]:
+		if stats.has(key):
+			stats[key] = float(stats[key]) * power
+	for key in ["cooldown", "hit_cd", "wave_cd", "chain_cd"]:
+		if stats.has(key):
+			stats[key] = float(stats[key]) * cooldown
+	if id == "gravity_collapse":
+		stats["cooldown"] = gravity_wait(cooldown)
+	if id in ["singularity", "singularity_dash"]:
+		# 흡인 시작 시 바로 한 번 타격하고 폭발 시각의 타격은 제외한다.
+		stats["tick_count"] = ceili(float(stats["pull_time"]) / float(stats["tick_interval"]))
+	if stats.has("cooldown"):
+		# 흡인이 끝난 뒤 대기가 시작된다. 유성의 낙하 시간은 대기와 겹친다.
+		stats["cycle"] = float(stats.cooldown) + float(stats.get("pull_time", 0.0))
+	return stats
+
+
+# 한 번의 기본 타격 기준이다. 연쇄 감쇠와 적 상태에 따른 증폭은 적중 시 결정된다.
+static func weapon_card_metrics(id: String, level: int, power: float, cooldown: float, critical: float) -> Dictionary:
+	var s := _card_stats(id, level, power, cooldown)
+	var metrics := {}
+	if id in ["chain", "life_circuit"]:
+		# 줄기마다 마지막 대상까지 이어졌을 때의 치명타를 같은 기준으로 비교한다.
+		metrics["첫 타격 치명타"] = s.damage * critical
+		metrics["끝 타격 치명타"] = s.damage * chain_damage_factor(int(s.jumps) - 1) * critical
+		metrics["최대 대상 수"] = s.chains * s.jumps
+		metrics["연쇄 거리"] = s.range
+		return metrics
+	metrics["폭발 치명타" if id in ["singularity", "singularity_dash"] else "주 공격 치명타"] = s.damage * critical
+	if id in ["singularity", "singularity_dash"]:
+		metrics["흡인 반경"] = s.pull_radius
+		metrics["지속 피해 반경"] = singularity_tick_radius(s)
+		metrics["지속 타격 간격(초)"] = s.tick_interval
+		return metrics
+	if s.has("hit_cd"):
+		metrics["재타격(초)"] = s.hit_cd
+	else:
+		metrics["발동 주기(초)"] = s.cycle
 	match id:
 		"moon_shot":
-			return "피해 %d · 탄환 %d발 · %.2f초" % [int(s.damage), int(s.count), s.cooldown]
+			metrics["탄속"] = s.speed
+			metrics["최대 타격 수"] = s.count * (1 + s.pierce)
+		"moon_barrage":
+			metrics["폭격 수"] = s.strikes
+			metrics["폭발 반경"] = s.radius
+		"satellite", "orbit_constellation":
+			metrics["궤도 반경"] = s.radius
+			metrics["한 바퀴(초)"] = TAU / s.spin
+		"pulse", "gravity_collapse":
+			metrics["반경"] = s.radius
+			metrics["밀어내기"] = s.knock
+		"laser", "nebula_slash":
+			metrics["빔 너비"] = s.width
+			metrics["사거리"] = s.length
+		"meteor", "galaxy_meteor":
+			metrics["폭발 반경"] = s.radius
+			metrics["추가 폭발 피해"] = s.burn_damage
+		"blades", "moonlight_tempest":
+			metrics["궤도 반경"] = s.radius
+			metrics["참격 간격(초)"] = s.wave_cd
+	return metrics
+
+
+static func weapon_detail(id: String, level: int, power := 1.0, cooldown := 1.0) -> String:
+	var s := _card_stats(id, level, power, cooldown)
+	var damage := String.num(s.damage, 1)
+	match id:
+		"moon_shot":
+			return "피해 %s · 탄환 %d발 · %.2f초" % [damage, int(s.count), s.cooldown]
 		"satellite":
-			return "피해 %d · 위성 %d개 · 회전 %.1f" % [int(s.damage), int(s.count), s.spin]
+			return "피해 %s · 위성 %d개 · 회전 %.1f" % [damage, int(s.count), s.spin]
 		"pulse":
-			return "피해 %d · 반경 %d · %.1f초" % [int(s.damage), int(s.radius), s.cooldown]
+			return "피해 %s · 반경 %d · %.2f초" % [damage, int(s.radius), s.cooldown]
 		"laser":
-			return "피해 %d · 관통 · %.1f초" % [int(s.damage), s.cooldown]
+			return "피해 %s · 관통 · %.2f초" % [damage, s.cooldown]
 		"meteor":
-			return "피해 %d · 유성 %d발 · 반경 %d" % [int(s.damage), int(s.strikes), int(s.radius)]
+			return "피해 %s · 유성 %d발 · 반경 %d" % [damage, int(s.strikes), int(s.radius)]
 		"chain":
-			return "피해 %d · 연쇄 %d회 · 줄기 %d개" % [int(s.damage), int(s.jumps), int(s.chains)]
+			return "첫 피해 %s · %d줄기 × 최대 %d명 · 주기 %.2f초" % [damage, int(s.chains), int(s.jumps), s.cycle]
 		"singularity":
-			return "피해 %d · 반경 %d · %.1f초" % [int(s.damage), int(s.radius), s.cooldown]
+			return "폭발 %s (반경 %d) · 지속 %s × 최대 %d회 · 주기 %.2f초" % [damage, int(s.radius), String.num(s.tick_damage, 1), s.tick_count, s.cycle]
 		"blades":
-			return "피해 %d · 칼날 %d개 · 참격 %d" % [int(s.damage), int(s.count), int(s.wave_damage)]
+			return "피해 %s · 칼날 %d개 · 참격 %s" % [damage, int(s.count), String.num(s.wave_damage, 1)]
 	return ""
+
+
+# 카드에는 기본 피해와 공격 간격을 먼저 표시하고 무기별 주요 변화 두 가지를 덧붙인다.
+static func weapon_upgrade_detail(id: String, level: int, power := 1.0, cooldown := 1.0) -> String:
+	var current := _card_stats(id, level, power, cooldown)
+	var next := _card_stats(id, level + 1, power, cooldown)
+	var fields := {"damage": "기본 피해"}
+	if current.has("cycle"):
+		fields["cycle"] = "발동 주기"
+	else:
+		fields["hit_cd"] = "재타격 간격"
+	match id:
+		"moon_shot":
+			fields.merge({"count": "탄환 수", "pierce": "관통 횟수", "speed": "탄속"})
+		"satellite":
+			fields.merge({"count": "위성 수", "spin": "회전 속도", "radius": "반경"})
+		"pulse":
+			fields.merge({"radius": "반경", "knock": "밀어내기"})
+		"laser":
+			fields.merge({"width": "빔 너비", "length": "사거리"})
+		"meteor":
+			fields.merge({"strikes": "유성 수", "burn_damage": "추가 폭발 피해", "radius": "반경"})
+		"chain":
+			fields.merge({"chains": "줄기 수", "jumps": "연쇄 횟수", "range": "연쇄 거리"})
+		"singularity":
+			fields["radius"] = "폭발 반경"
+		"blades":
+			fields.merge({"count": "칼날 수", "wave_damage": "참격 피해", "wave_cd": "참격 간격"})
+	var lines := PackedStringArray()
+	for key in fields:
+		if current[key] == next[key]:
+			continue
+		var unit := "초" if key in ["cycle", "hit_cd", "wave_cd"] else ""
+		lines.append("%s  %s → %s%s" % [fields[key], String.num(current[key], 2), String.num(next[key], 2), unit])
+		if lines.size() == 4:
+			break
+	if id == "singularity":
+		lines.append("지속 최대 %s×%d → %s×%d" % [String.num(current.tick_damage, 1), current.tick_count,
+			String.num(next.tick_damage, 1), next.tick_count])
+	return "\n".join(lines)
+
+
+static func evolution_upgrade_detail(base_id: String, power := 1.0, cooldown := 1.0, volley := "") -> String:
+	var base := _card_stats(base_id, int(WEAPONS[base_id]["max_level"]), power, cooldown)
+	var evolved := _card_stats(String(EVOLUTIONS[base_id]["id"]), 1, power, cooldown)
+	var interval := "hit_cd" if base.has("hit_cd") else "cycle"
+	var lines := PackedStringArray()
+	if base.damage != evolved.damage:
+		lines.append("기본 피해  %s → %s" % [String.num(base.damage, 1), String.num(evolved.damage, 1)])
+	if base[interval] != evolved[interval]:
+		var label := "재타격 간격" if interval == "hit_cd" else "발동 주기"
+		lines.append("%s  %s → %s초" % [label, String.num(base[interval], 2), String.num(evolved[interval], 2)])
+	match base_id:
+		"moon_shot":
+			lines.append("폭격 %d발 · 반경 %d" % [evolved.strikes, evolved.radius])
+			lines.append("보스 우선 조준 2발" if volley.is_empty() else volley + " 적중")
+		"satellite":
+			lines.append("위성 수  %d → %d" % [base.count, evolved.count])
+			lines.append("연쇄 %d명 · 피해 %s · %s초" % [evolved.chain_count, String.num(evolved.chain_damage, 1), String.num(evolved.chain_cd, 2)])
+		"pulse":
+			lines.append("%s초 흡인 후 반경 %d 폭발" % [String.num(evolved.pull_time, 2), evolved.radius])
+			lines.append("초당 기본 피해  %.1f → %.1f" % [base.damage / base.cycle, evolved.damage / evolved.cycle])
+		"laser":
+			lines.append("관통 %d갈래 · 측면 피해 %s" % [evolved.beams, String.num(evolved.side_damage, 1)])
+			lines.append("사거리  %d → %d" % [base.length, evolved.length])
+		"meteor":
+			var target := "보스 우선 2발" if volley.is_empty() else volley
+			lines.append("유성 %d→%d발 · %s" % [base.strikes, evolved.strikes, target])
+			lines.append("추가 폭발 피해  %s → %s" % [String.num(base.burn_damage, 1), String.num(evolved.burn_damage, 1)])
+		"chain":
+			lines.append("%d줄기 · 줄기당 최대 %d명" % [evolved.chains, evolved.jumps])
+			lines.append("적마다 +%s · 발동당 최대 +%d" % [String.num(evolved.heal, 1), evolved.max_heal])
+		"singularity":
+			lines.append("%s초 이동 흡인 · 반경 %d" % [String.num(evolved.pull_time, 2), evolved.pull_radius])
+			lines.append("지속 피해 %s × 최대 %d회" % [String.num(evolved.tick_damage, 1), evolved.tick_count])
+		"blades":
+			lines.append("칼날 수  %d → %d" % [base.count, evolved.count])
+			lines.append("%s초마다 참격 · 적중 시 1회 +%d" % [String.num(evolved.wave_cd, 2), evolved.wave_heal])
+	return "\n".join(lines)
 
 
 static func passive_total(id: String, level: int) -> float:
@@ -2341,6 +2796,24 @@ static func passive_total(id: String, level: int) -> float:
 		"nano":
 			return level * 0.5
 	return 0.0
+
+
+static func passive_upgrade_detail(id: String, level: int) -> String:
+	if level == 0:
+		return passive_detail(id, 1)
+	var before := passive_total(id, level)
+	var after := passive_total(id, level + 1)
+	var labels := {
+		"boots": "이동 속도", "core": "공격 피해", "coolant": "공격 대기시간",
+		"heart": "최대 체력", "magnet": "획득 범위", "star": "치명타 확률",
+		"armor": "받는 피해", "nano": "초당 회복",
+	}
+	var sign := "-" if id in ["coolant", "armor"] else "+"
+	var percent := id in ["boots", "core", "coolant", "star"]
+	var unit := "%" if percent else ""
+	var factor := 100.0 if percent else 1.0
+	return "%s 누적 효과\n%s%s%s → %s%s%s" % [
+		labels[id], sign, String.num(before * factor, 1), unit, sign, String.num(after * factor, 1), unit]
 
 
 static func passive_detail(id: String, level: int) -> String:

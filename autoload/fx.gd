@@ -58,10 +58,13 @@ var _light_burst_count := 0
 var _flash_tween: Tween
 var _grade_tween: Tween
 var _numbers: Array[Label] = []
+var _recent_hits := {}
+const HIT_GROUP_SECONDS := 0.16
 var _decals: Array[Node] = []
 var _rng := RandomNumberGenerator.new()
 var _number_frame := -1
 var _number_count := 0
+var _important_count := 0
 
 
 func _fx_cap() -> int:
@@ -82,6 +85,15 @@ func _ready() -> void:
 func _on_settings_changed() -> void:
 	if post == null or not is_instance_valid(post):
 		return
+	if Settings.motion_scale_value() <= 0.0:
+		_reset_screen_motion()
+		_apply_screen_motion()
+		if is_instance_valid(camera) and camera.has_method("reset_impact"):
+			camera.reset_impact()
+	if Settings.flash_scale_value() <= 0.0:
+		if _flash_tween != null and _flash_tween.is_valid():
+			_flash_tween.kill()
+		post.set_shader_parameter("flash", 0.0)
 	post.set_shader_parameter("bloom_quality", Settings.bloom_quality())
 	post.set_shader_parameter("bloom_strength", 0.0 if not Settings.bloom_enabled() else _bloom_base)
 
@@ -110,24 +122,45 @@ func _process(delta: float) -> void:
 	_speed_lines = maxf(0.0, _speed_lines - delta * 1.9)
 	_saturation = lerpf(_saturation, 1.0, 1.0 - exp(-delta * 3.2))
 	if post != null:
-		post.set_shader_parameter("aberration", _ab)
-		post.set_shader_parameter("warp", _warp)
+		_apply_screen_motion()
 		post.set_shader_parameter("hurt", maxf(_hurt_pulse, _low_hp * 0.35))
 		post.set_shader_parameter("bloom_strength", 0.0 if not Settings.bloom_enabled() else _bloom_base + _bloom_boost)
-		post.set_shader_parameter("zoom", _zoom)
-		post.set_shader_parameter("shock", _shock)
-		post.set_shader_parameter("speed_lines", _speed_lines)
 		post.set_shader_parameter("speed_color", _speed_color)
 		post.set_shader_parameter("saturation", _saturation)
 
 
+func _apply_screen_motion() -> void:
+	post.set_shader_parameter("aberration", _ab)
+	post.set_shader_parameter("warp", _warp)
+	post.set_shader_parameter("zoom", _zoom)
+	post.set_shader_parameter("shock", _shock)
+	post.set_shader_parameter("speed_lines", _speed_lines)
+
+
+func _reset_screen_motion() -> void:
+	_shake_amp = 0.0
+	_shake_time = 0.0
+	_ab = 0.0
+	_warp = 0.0
+	_zoom = 1.0
+	_shock = 0.0
+	_speed_lines = 0.0
+
+
 func teardown() -> void:
+	# 재도전 시 직전 전투의 피격과 연출이 첫 프레임에 남지 않도록 한다.
+	_reset_screen_motion()
+	_hurt_pulse = 0.0
+	_low_hp = 0.0
+	_bloom_boost = 0.0
+	_saturation = 1.0
 	camera = null
 	fx_root = null
 	damage_root = null
 	decal_root = null
 	post = null
 	_numbers.clear()
+	_recent_hits.clear()
 	_decals.clear()
 	if _flash_tween != null and _flash_tween.is_valid():
 		_flash_tween.kill()
@@ -188,6 +221,23 @@ func ring(pos: Vector2, color: Color, radius: float, dur: float = 0.35, key: Str
 	tw.tween_property(s, "scale", Vector2.ONE * target, dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUART)
 	tw.tween_property(s, "modulate:a", 0.0, dur).set_ease(Tween.EASE_IN)
 	tw.chain().tween_callback(s.queue_free)
+
+
+# 흡인 중심의 확대·회전과 독립적으로 폭발 범위를 유지하고 중심 노드와 함께 제거한다.
+func well_rune(well: Node2D, color: Color, radius: float, duration: float) -> Sprite2D:
+	if fx_root.get_child_count() > _fx_cap():
+		return null
+	var mark := Sprite2D.new()
+	mark.texture = _tex["magic"]
+	mark.top_level = true
+	mark.scale = Vector2.ONE * (2.0 * radius / mark.texture.get_width())
+	mark.modulate = Color(color, 0.38)
+	_add(mark, true, well)
+	mark.global_position = well.global_position
+	var tw := mark.create_tween().set_parallel(true)
+	tw.tween_property(mark, "rotation", PI * duration, duration)
+	tw.tween_property(mark, "modulate:a", 0.65, duration)
+	return mark
 
 
 func rune(pos: Vector2, color: Color, radius: float, dur: float = 0.7, alpha: float = 0.85) -> void:
@@ -386,12 +436,11 @@ func combo_burst(pos: Vector2, combo: int) -> void:
 	ring(pos, color.lerp(Color.WHITE, 0.25), 160.0 + 130.0 * t, 0.75, "halo")
 	rune(pos, color, 120.0 + 90.0 * t, 0.9, 0.65)
 	particles(pos, "star", color, 24 + int(22 * t), 0.9, 90, 300 + 160 * t, 0.34, 180, Vector2(0, -30), true, 480)
-	_fade_sprite(pos, "flare", color, 0.8 + t, 2.2 + t, 0.45)
-	flash(color, 0.16 + 0.12 * t, 0.35)
-	grade(color, 0.08 + 0.12 * t, 1.2)
-	light_burst(pos, color, 220.0 + 120.0 * t, 1.8 + t, 0.5)
-	boost_bloom(0.45 + t * 0.7)
-	speed_lines(0.35 + t * 0.45, color)
+	# 캐릭터 중앙은 비워 두고 콤보의 바깥 고리와 별을 강조한다.
+	grade(color, 0.04 + 0.06 * t, 0.55)
+	light_burst(pos, color, 160.0 + 80.0 * t, 0.65 + 0.25 * t, 0.3)
+	boost_bloom(0.15 + t * 0.2)
+	speed_lines(0.12 + t * 0.15, color)
 	screen_shock(0.25 + t * 0.5, 0.012 + t * 0.035, 0.0, color)
 	shake(4.0 + 7.0 * t, 0.25 + 0.3 * t)
 	punch(0.035 + 0.05 * t)
@@ -401,47 +450,103 @@ func combo_burst(pos: Vector2, combo: int) -> void:
 
 
 # ------------------------------------------------------------------ combat fx
-func damage_number(pos: Vector2, amount: float, color: Color, crit: bool = false) -> void:
+func _release_number(label: Label, key: String) -> void:
+	_numbers.erase(label)
+	if not key.is_empty() and _recent_hits.get(key) == label:
+		_recent_hits.erase(key)
+
+
+func _merge_number(key: String, amount: float, crit: bool) -> bool:
+	var label: Label = _recent_hits.get(key)
+	if not is_instance_valid(label) or label.is_queued_for_deletion():
+		return false
+	if Game.time - float(label.get_meta("hit_time")) > HIT_GROUP_SECONDS:
+		return false
+	var total := float(label.get_meta("damage")) + amount
+	var hits := int(label.get_meta("hits")) + 1
+	label.set_meta("damage", total)
+	label.set_meta("hits", hits)
+	label.text = "%d%s · %d타" % [roundi(total), "!" if crit else "", hits]
+	if hits == 2 and crit:
+		label.add_theme_font_size_override("font_size", 28)
+	return true
+
+
+func damage_number(pos: Vector2, amount: float, color: Color, crit: bool = false,
+		boss_hit: bool = false, incoming: bool = false, target_id: int = 0, burn: bool = false) -> void:
 	if not Settings.damage_numbers_enabled():
+		return
+	if Settings.important_damage_only and not (crit or boss_hit or incoming):
 		return
 	if damage_root == null or not is_instance_valid(damage_root):
 		return
+	# 실제 피해량과 판정은 그대로 두고 같은 적의 같은 종류 숫자만 합친다.
+	var key := ""
+	if target_id != 0 and not incoming:
+		key = "%d:%d" % [target_id, 2 if burn else (1 if crit else 0)]
+		if _merge_number(key, amount, crit):
+			return
 	var mobile := OS.has_feature("mobile")
 	var q := Settings.quality_index()
 	var max_numbers := maxi(8, int(float([12, 24, 55][q]) * (0.6 if mobile else 1.0)))
-	while _numbers.size() > max_numbers:
-		var old = _numbers.pop_front()
-		if is_instance_valid(old):
-			old.queue_free()
-	# Cap label creation per frame: late-game AoE can trigger hundreds of hits in
-	# one frame and label nodes dominate the CPU cost.
+	# 광역 공격이 한 프레임의 표시 한도를 채워도 피격 수치는 따로 표시한다.
 	var frame := Engine.get_process_frames()
 	if frame != _number_frame:
 		_number_frame = frame
 		_number_count = 0
-	if _number_count >= maxi(2, int(float(4 if mobile else 8) * (0.6 if q == 0 else 1.0))):
-		return
-	_number_count += 1
+		_important_count = 0
+	var priority := 2 if boss_hit else (1 if crit else 0)
+	if not incoming:
+		var limit := maxi(2, int(float(4 if mobile else 8) * (0.6 if q == 0 else 1.0)))
+		if _number_count >= limit and (priority == 0 or _important_count >= priority + 1):
+			return
+		while _numbers.size() >= max_numbers:
+			var oldest: Label = _numbers[0]
+			for active in _numbers:
+				if int(active.get_meta("priority")) < int(oldest.get_meta("priority")):
+					oldest = active
+				if int(oldest.get_meta("priority")) == 0:
+					break
+			if int(oldest.get_meta("priority")) > priority:
+				return
+			_numbers.erase(oldest)
+			oldest.queue_free()
+		if _number_count >= limit:
+			_important_count += 1
+		_number_count += 1
 	var l := Label.new()
-	l.text = ("%d!" % int(round(amount))) if crit else str(int(round(amount)))
+	l.text = ("-%d" % roundi(amount)) if incoming else ("%d%s" % [roundi(amount), "!" if crit else ""])
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	l.size = Vector2(190, 42)
-	l.position = pos + Vector2(-95 + _rng.randf_range(-10, 10), -22)
-	l.scale = Vector2(0.5, 0.5) * (1.65 if crit else 1.0)
-	l.pivot_offset = Vector2(95, 21)
+	l.size = Vector2(300, 42)
+	var motion := Settings.animation_scale_value()
+	var offset := 0.0 if incoming else _rng.randf_range(-10, 10) * motion
+	l.position = pos + Vector2(-150 + offset, -42 if incoming or crit else -22)
+	l.scale = Vector2.ONE * 0.5 * (1.0 + 0.35 * motion if crit else 1.0)
+	l.pivot_offset = Vector2(150, 21)
 	l.add_theme_font_override("font", _font)
-	l.add_theme_font_size_override("font_size", 36 if crit else 21)
-	l.add_theme_color_override("font_color", Color(1.0, 0.14, 0.18) if crit else color)
+	l.add_theme_font_size_override("font_size", 36 if crit else (30 if incoming else 21))
+	l.add_theme_color_override("font_color", Color(1.0, 0.84, 0.32) if crit else color)
 	l.add_theme_color_override("font_outline_color", Color(0.18, 0.01, 0.03, 1.0) if crit else Color(0.03, 0.04, 0.07, 1.0))
 	l.add_theme_constant_override("outline_size", 8 if crit else 6)
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	damage_root.add_child(l)
-	_numbers.append(l)
+	if incoming:
+		l.z_index = 3
+	else:
+		l.z_index = priority
+		l.set_meta("priority", priority)
+		if not key.is_empty():
+			l.set_meta("hit_time", Game.time)
+			l.set_meta("damage", amount)
+			l.set_meta("hits", 1)
+			_recent_hits[key] = l
+		l.tree_exiting.connect(_release_number.bind(l, key), CONNECT_ONE_SHOT)
+		_numbers.append(l)
 	var dur := 0.62 if crit else 0.5
 	var tw := l.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - (34 if crit else 24), dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
+	tw.tween_property(l, "position:y", l.position.y - (34 if crit else 24) * motion, dur).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUAD)
 	tw.tween_property(l, "modulate:a", 0.0, dur * 0.65).set_delay(dur * 0.35)
 	tw.tween_property(l, "scale", Vector2(0.5, 0.5), 0.12).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(l.queue_free)
@@ -466,7 +571,7 @@ func float_text(pos: Vector2, text: String, color: Color, size: int = 20) -> voi
 	damage_root.add_child(l)
 	var tw := l.create_tween()
 	tw.set_parallel(true)
-	tw.tween_property(l, "position:y", l.position.y - 30, 0.8).set_ease(Tween.EASE_OUT)
+	tw.tween_property(l, "position:y", l.position.y - 30 * Settings.animation_scale_value(), 0.8).set_ease(Tween.EASE_OUT)
 	tw.tween_property(l, "modulate:a", 0.0, 0.5).set_delay(0.3)
 	tw.chain().tween_callback(l.queue_free)
 
@@ -585,10 +690,8 @@ func hurt(player_pos: Vector2) -> void:
 	# Contact damage is constant in a horde game: keep it to a red edge pulse,
 	# shake and sparks instead of washing the whole screen red.
 	_hurt_pulse = 0.75
-	_ab = maxf(_ab, 0.004)
-	_warp = maxf(_warp, 0.014)
 	shake(5.0, 0.24)
-	punch(0.045)
+	impact(0.045, 0.014, 0.004)
 	particles(player_pos + Vector2(0, -12), "star", Color(1.0, 0.45, 0.4), 10, 0.35, 80, 180, 0.26, 180, Vector2(0, 160), true, 300)
 
 
@@ -666,16 +769,16 @@ func laser_fx(start: Vector2, end: Vector2, color: Color, width: float) -> void:
 	fx_root.add_child(holder)
 	var beam := Sprite2D.new()
 	beam.texture = load("res://assets/art/fx/laser_beam.png")
-	beam.centered = false
+	beam.offset.x = beam.texture.get_width() * 0.5
 	beam.scale = Vector2(length / 96.0, maxf(0.7, width / 24.0))
 	beam.modulate = color
 	holder.add_child(beam)
 	beam.material = _add_mat
 	var glow := Sprite2D.new()
 	glow.texture = beam.texture
-	glow.centered = false
+	glow.offset.x = beam.offset.x
 	glow.scale = Vector2(length / 96.0, maxf(1.6, width / 12.0))
-	glow.modulate = Color(color.r, color.g, color.b, 0.35)
+	glow.modulate = Color(color.r, color.g, color.b, 0.18)
 	holder.add_child(glow)
 	glow.material = _add_mat
 	# electric arcs along the beam

@@ -61,18 +61,18 @@ static func add_point_light(parent: Node2D, color: Color, light_range: float,
 		lit.shadow_enabled = shadows
 		lit.shadow_hardness = 0.55
 		lit.source_radius = 22.0
+		lit.light_mask = mask
 		light = lit
 	else:
 		var native := PointLight2D.new()
 		native.texture = _light_texture()
 		native.texture_scale = light_range * 2.0 / LIGHT_TEXTURE_SIZE
 		native.color = color
-		# Mask 4 is the player-only fill; keep it at full strength so the
-		# GL fallback does not turn the bear into a black silhouette.
+		# 기본 조명은 수신 대상 마스크를 별도로 지정하고 달곰 전용 보조광만 원래 밝기를 유지한다.
+		native.range_item_cull_mask = mask
 		native.energy = energy * (1.0 if mask == 4 else 0.72)
 		native.shadow_enabled = false
 		light = native
-	light.light_mask = mask
 	light.position = offset
 	parent.add_child(light)
 	return light

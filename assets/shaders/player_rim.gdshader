@@ -1,29 +1,31 @@
 shader_type canvas_item;
 render_mode unshaded;
 
-// Cheap alpha-edge rim used by the player's backlight silhouette.
-// The source is the same sprite sheet as the bear, so the glow follows every
-// animation frame without a second set of authored art.
-
+// 달곰의 4열 5행 시트에서 현재 프레임 안쪽의 픽셀만 참조한다.
 uniform vec4 rim_color : source_color = vec4(1.0, 0.82, 0.42, 1.0);
-uniform float rim_width_px : hint_range(0.5, 6.0) = 4.0;
-uniform float rim_strength : hint_range(0.0, 2.0) = 1.5;
+uniform bool high_contrast = false;
 
 void fragment() {
-	vec4 base = texture(TEXTURE, UV);
-	if (base.a < 0.05) {
+	float alpha = texture(TEXTURE, UV).a;
+	if (alpha >= 0.99) {
 		discard;
 	}
-	vec2 px = TEXTURE_PIXEL_SIZE * rim_width_px;
-	float edge = 0.0;
-	edge += max(0.0, base.a - texture(TEXTURE, UV + vec2(px.x, 0.0)).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV - vec2(px.x, 0.0)).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV + vec2(0.0, px.y)).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV - vec2(0.0, px.y)).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV + px).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV - px).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV + vec2(px.x, -px.y)).a);
-	edge += max(0.0, base.a - texture(TEXTURE, UV + vec2(-px.x, px.y)).a);
-	edge = clamp(edge, 0.0, 1.0);
-	COLOR = vec4(rim_color.rgb, edge * rim_strength);
+	vec2 grid = vec2(4.0, 5.0);
+	vec2 lower = floor(UV * grid) / grid + TEXTURE_PIXEL_SIZE * 0.5;
+	vec2 upper = lower + 1.0 / grid - TEXTURE_PIXEL_SIZE;
+	vec2 dx = vec2(TEXTURE_PIXEL_SIZE.x, 0.0);
+	vec2 dy = vec2(0.0, TEXTURE_PIXEL_SIZE.y);
+	float edge = max(texture(TEXTURE, min(UV + dx, upper)).a,
+		texture(TEXTURE, max(UV - dx, lower)).a);
+	edge = max(edge, texture(TEXTURE, min(UV + dy, upper)).a);
+	edge = max(edge, texture(TEXTURE, max(UV - dy, lower)).a);
+	COLOR = vec4(rim_color.rgb, rim_color.a * edge * (1.0 - alpha));
+	// 밝은 지형에서도 흰 윤곽이 남도록 바깥에 어두운 한 픽셀을 덧댄다.
+	if (high_contrast && edge < 0.5) {
+		float outer = max(texture(TEXTURE, min(UV + dx * 2.0, upper)).a,
+			texture(TEXTURE, max(UV - dx * 2.0, lower)).a);
+		outer = max(outer, texture(TEXTURE, min(UV + dy * 2.0, upper)).a);
+		outer = max(outer, texture(TEXTURE, max(UV - dy * 2.0, lower)).a);
+		COLOR = vec4(0.025, 0.012, 0.045, outer * (1.0 - alpha));
+	}
 }

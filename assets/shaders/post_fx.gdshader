@@ -28,10 +28,23 @@ void fragment() {
 	vec2 c = uv - 0.5;
 	float r2 = dot(c, c);
 
-	// big-impact lens warp + radial shock ring
+	// 충격과 색수차가 없는 프레임은 방향 벡터와 파동 계산을 생략한다.
 	uv = 0.5 + c * (1.0 - warp * r2 * 2.4);
-	vec2 radial = normalize(c + vec2(0.0001));
-	uv += radial * shock * 0.018 * sin(length(c) * 34.0 - TIME * 12.0);
+	float radius = sqrt(r2);
+	// 가장자리 음영은 화면에 맞추고 충격파와 속도선은 짧은 변 기준으로 정원을 유지한다.
+	vec2 uv_scale = SCREEN_PIXEL_SIZE / max(SCREEN_PIXEL_SIZE.x, SCREEN_PIXEL_SIZE.y);
+	vec2 centered = c / uv_scale;
+	float wave_radius = 0.0;
+	if (shock > 0.0 || aberration > 0.0 || speed_lines > 0.0) {
+		wave_radius = length(centered);
+	}
+	vec2 radial = vec2(0.0);
+	if (shock > 0.0 || aberration > 0.0) {
+		radial = c / max(wave_radius, 0.0001);
+	}
+	if (shock > 0.0) {
+		uv += radial * shock * 0.018 * sin(wave_radius * 34.0 - TIME * 12.0);
+	}
 
 	// radial chromatic aberration
 	float ab = aberration * (0.35 + r2 * 2.2);
@@ -50,7 +63,7 @@ void fragment() {
 		vec3 glow = vec3(0.0);
 		for (int i = 0; i < 8; i++) {
 			float a = float(i) * 0.785398;
-			vec2 o = vec2(cos(a), sin(a));
+			vec2 o = vec2(cos(a), sin(a)) * uv_scale;
 			glow += texture(screen_texture, uv + o * 0.0034).rgb;
 			glow += texture(screen_texture, uv + o * 0.0078).rgb * 0.65;
 		}
@@ -59,11 +72,13 @@ void fragment() {
 		col += glow * bloom;
 	}
 
-	// radial anime speed lines (combo / dash / ultimate / boss finish)
-	float ang = atan(c.y, c.x);
-	float lines = pow(max(0.0, sin(ang * 52.0 + TIME * 6.5)), 24.0);
-	float line_edge = smoothstep(0.14, 0.62, length(c));
-	col += speed_color.rgb * speed_lines * lines * line_edge * 1.7;
+	// 속도선은 발동 중에만 계산하며 중심점에서는 각도를 구하지 않는다.
+	if (speed_lines > 0.0 && wave_radius > 0.14) {
+		float ang = atan(centered.y, centered.x);
+		float lines = pow(max(0.0, sin(ang * 52.0 + TIME * 6.5)), 24.0);
+		float line_edge = smoothstep(0.14, 0.62, wave_radius);
+		col += speed_color.rgb * speed_lines * lines * line_edge * 0.55;
+	}
 
 	// punchy combo color grading
 	float luma = dot(col, vec3(0.299, 0.587, 0.114));
@@ -73,11 +88,11 @@ void fragment() {
 	col = mix(col, col * grade_color.rgb + grade_color.rgb * 0.10, grade_amount);
 
 	// hurt edges
-	float edge = smoothstep(0.38, 0.74, length(c));
+	float edge = smoothstep(0.38, 0.74, radius);
 	col = mix(col, vec3(0.88, 0.07, 0.10), edge * hurt * 0.42);
 
 	// vignette
-	col *= mix(1.0, 0.40, smoothstep(0.32, 0.86, length(c)) * vignette);
+	col *= mix(1.0, 0.40, smoothstep(0.32, 0.86, radius) * vignette);
 
 	// film grain
 	float n = fract(sin(dot(uv, vec2(12.9898, 78.233))) * 43758.5453);

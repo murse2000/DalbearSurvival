@@ -60,6 +60,21 @@ static func cost(id: String, level: int) -> int:
 	return int(round(float(upgrade["base_cost"]) * pow(float(upgrade["growth"]), maxi(0, level))))
 
 
+static func cost_to_level(id: String, current: int, target: int) -> int:
+	# 각 단계에서 반올림한 값을 더해 한 단계씩 강화할 때와 비용을 맞춘다.
+	var total := 0
+	for level in range(current, target):
+		total += cost(id, level)
+	return total
+
+
+static func companion_at(level: int) -> Dictionary:
+	for companion in CompanionData.all():
+		if int(companion["unlock"]) == level:
+			return companion
+	return {}
+
+
 static func effect_text(upgrade: Dictionary, level: int) -> String:
 	var stat := String(upgrade.get("stat", ""))
 	var value := float(upgrade.get("per", 0.0)) * float(level)
@@ -76,6 +91,6 @@ static func effect_text(upgrade: Dictionary, level: int) -> String:
 		"companion":
 			if level <= 0:
 				return "미해금"
-			var names := ["별이", "서리", "잿불", "그림자", "달"]
-			return "Lv.%d · %s" % [level, names[clampi(level - 1, 0, names.size() - 1)]]
+			var companion := companion_at(mini(level, int(upgrade["max"])))
+			return "%s 해금" % String(companion.get("name", "동료"))
 	return String(upgrade.get("desc", ""))

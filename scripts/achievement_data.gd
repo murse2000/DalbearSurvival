@@ -4,6 +4,8 @@ extends RefCounted
 ## Local achievements. Progress is derived from Game.stats and stage records,
 ## so old saves start earning them immediately.
 
+const DIAMONDS := 25
+
 const LIST := [
 	{
 		"id": "first_clear", "name": "첫 새벽", "stat": "first_clear", "target": 1,

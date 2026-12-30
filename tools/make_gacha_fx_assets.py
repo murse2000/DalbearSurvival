@@ -1,9 +1,4 @@
-"""Generate DALBEAR gacha-only CC0 art/audio assets.
-
-The images are simple procedural light masks so they can be tinted by the
-engine. The three WAV files are short synthesized cues used by the summon
-screen; no third-party samples are included.
-"""
+"""소환 연출용 빛 마스크를 생성하고 이전 합성음은 별도 폴더에 보관한다."""
 
 from __future__ import annotations
 
@@ -17,7 +12,7 @@ from PIL import Image, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
 FX = ROOT / "assets" / "art" / "fx"
-AUDIO = ROOT / "assets" / "audio"
+AUDIO = ROOT / "build" / "legacy-audio"
 FX.mkdir(parents=True, exist_ok=True)
 AUDIO.mkdir(parents=True, exist_ok=True)
 

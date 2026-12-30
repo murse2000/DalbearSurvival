@@ -1,8 +1,9 @@
 class_name RelicData
 extends RefCounted
 
-## In-run relics: offered three at a time at 45s / 100s / 155s. Most are
-## stat trades; a few carry a special flag (revive, extra XP).
+## 전투와 로비에서 같은 시각을 기준으로 유물 선택 여부를 판단한다.
+
+const OFFER_TIMES := [45.0, 100.0, 155.0]
 
 const RELICS := {
 	"moon_heart": {
@@ -79,7 +80,7 @@ const RELICS := {
 	},
 	"phoenix_heart": {
 		"name": "불굴의 심장", "tag": "UNDYING HEART",
-		"desc": "치명적 피해 1회 무효 · 최대 체력 -20",
+		"desc": "부활 +1회 (체력 50%로 복귀) · 최대 체력 -20",
 		"color": Color(1.0, 0.72, 0.35), "icon": "res://assets/art/ui/icon_ultimate.png",
 		"mods": {"revive": 1, "max_hp": -20.0},
 	},
@@ -98,6 +99,10 @@ const RELICS := {
 }
 
 
+static func offer_due(index: int, elapsed: float) -> bool:
+	return index < OFFER_TIMES.size() and elapsed >= float(OFFER_TIMES[index])
+
+
 static func get_relic(id: String) -> Dictionary:
 	return RELICS.get(id, {})
 
@@ -106,15 +111,24 @@ static func all_ids() -> Array:
 	return RELICS.keys()
 
 
-static func random_choices(count: int, owned: Array) -> Array:
+static func random_choices(count: int, excluded: Array, saved_ids: Array = []) -> Array:
 	var pool: Array = []
 	for id in RELICS.keys():
-		if not (id in owned):
+		if not (id in excluded):
 			pool.append(id)
-	pool.shuffle()
+	# 먼저 유효한 자리를 모두 확보해 빈자리 추첨이 다른 저장 카드를 가져가지 않게 한다.
+	var restored: Array = []
+	restored.resize(mini(count, pool.size()))
+	for i in mini(restored.size(), saved_ids.size()):
+		var saved = saved_ids[i]
+		if saved is String and pool.has(saved):
+			restored[i] = saved
+			pool.erase(saved)
+	if restored.has(null):
+		pool.shuffle()
 	var out: Array = []
-	for i in mini(count, pool.size()):
-		var id := String(pool[i])
+	for slot in restored:
+		var id := String(pool.pop_back() if slot == null else slot)
 		var info: Dictionary = RELICS[id]
 		var entry: Dictionary = info.duplicate(true)
 		entry["id"] = id

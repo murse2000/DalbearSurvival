@@ -5,7 +5,7 @@ Play Console의 **Play Games 서비스 → 설정 및 관리 → 구성 → 속�
 | 항목 | 파일 | 규격 |
 |---|---|---|
 | 게임 프로젝트 설명 | `description_ko.txt` | UTF-8 텍스트 |
-| 게임 프로젝트 아이콘 | `icon_512.png` | 512 × 512 PNG, RGB, 불투명 |
+| 게임 프로젝트 아이콘 | `icon_512.png` | 512 × 512 PNG, RGBA, 불투명 배경 |
 | 게임 프로젝트 그래픽 이미지 | `feature_1024x500.png` | 1024 × 500 PNG, RGB, 불투명 |
 
 ## 업로드 순서
@@ -21,5 +21,5 @@ Play Console의 **Play Games 서비스 → 설정 및 관리 → 구성 → 속�
 
 - Play Games Services의 설명은 Google Play 스토어 등록정보의 설명과 일치시키는 것이 좋습니다.
 - 아이콘은 휴대폰에서 원형으로 잘릴 수 있으므로 중앙의 달베어가 잘리지 않게 유지했습니다.
-- 그래픽 이미지는 Android 타이틀 화면을 1024 × 500으로 잘라 만들었습니다.
-- 이미지에 투명 영역이 없도록 RGB PNG로 저장했습니다.
+- 그래픽 이미지는 달곰과 달빛 숲을 그린 홍보용 일러스트입니다. 게임 화면은 [스크린샷](screenshots/README.md)에서 확인할 수 있습니다.
+- 현재 아이콘은 Android와 Windows에서 같은 달곰 원화를 사용합니다. 기존 `tools/gen_icon.py`를 실행하면 `icon.png`가 이전 디자인으로 바뀝니다.

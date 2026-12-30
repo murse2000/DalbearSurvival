@@ -1,12 +1,10 @@
-extends WeaponBase
+extends "res://scripts/weapons/orbit_weapon.gd"
 
 ## Evolved Satellite: six satellites plus a periodic chain lightning.
 ## Requires Satellite 6 + Coolant 3.
 
 var sprites: Array[Node2D] = []
 var halo: Sprite2D
-var angle := 0.0
-var hit_times := {}
 var chain_cd := 1.5
 
 
@@ -16,11 +14,13 @@ func weapon_id() -> String:
 
 func _on_setup() -> void:
 	_build()
+	chain_cd = 1.5 * player.cooldown_mult
 
 
 func _build() -> void:
 	for s in sprites:
 		if is_instance_valid(s):
+			s.hide()
 			s.queue_free()
 	sprites.clear()
 	if halo == null:
@@ -50,6 +50,7 @@ func _build() -> void:
 		glow.material = gm
 		root.add_child(glow)
 		sprites.append(root)
+	_place_orbit()
 	var r := float(data.get("radius", 80.0))
 	halo.scale = Vector2.ONE * (r * 2.0 / 62.0)
 
@@ -57,46 +58,21 @@ func _build() -> void:
 func tick(delta: float) -> void:
 	if sprites.is_empty():
 		return
-	angle += float(data["spin"]) * delta
-	var radius := float(data["radius"])
-	var count := sprites.size()
-	var now := Time.get_ticks_msec() / 1000.0
-	var hit_cd := float(data["hit_cd"])
-	for i in count:
-		var a := angle + TAU * float(i) / float(count)
-		var offset := Vector2(cos(a), sin(a)) * radius
-		var node := sprites[i]
-		node.position = offset
-		node.rotation = a + PI * 0.5
-		var center: Vector2 = player.global_position + Vector2(0, -14)
-		var world: Vector2 = center + offset
-		player.manager.damage_obstacles_circle(world, 23.0, float(data["damage"]))
-		for enemy in player.manager.query_circle(world, 23.0):
-			if enemy.dead:
-				continue
-			var id: int = enemy.get_instance_id()
-			if hit_times.has(id) and now - float(hit_times[id]) < hit_cd:
-				continue
-			hit_times[id] = now
-			var roll: Dictionary = player.roll_damage(float(data["damage"]))
-			enemy.take_damage(roll["damage"], roll["crit"], center, 95.0, element())
-			FX.slash(enemy.global_position + Vector2(0, -8), a + PI * 0.5,
-				Color(0.65, 1.0, 0.85), 0.24)
-			Audio.play("hit", randf_range(0.95, 1.15), -9.0)
-	if hit_times.size() > 200:
-		hit_times.clear()
+	_advance_orbit(delta, sprites, 23.0, Color(0.65, 1.0, 0.85), 0.24, -9.0)
 	halo.rotation -= delta * 1.4
 	chain_cd -= delta
 	if chain_cd <= 0.0:
-		_chain()
-		chain_cd = float(data["chain_cd"])
+		if _chain():
+			chain_cd = _next_interval(chain_cd, float(data["chain_cd"]) * player.cooldown_mult)
+		else:
+			chain_cd = 0.22
 
 
-func _chain() -> void:
+func _chain() -> bool:
 	var origin_pos: Vector2 = player.global_position + Vector2(0, -14)
 	var first = player.manager.nearest(origin_pos, 280.0)
 	if first == null:
-		return
+		return false
 	var chain_points: Array = [origin_pos, first.global_position]
 	var visited := {first.get_instance_id(): true}
 	var current = first
@@ -119,8 +95,9 @@ func _chain() -> void:
 		current = next
 	for e in victims:
 		var roll: Dictionary = player.roll_damage(float(data["chain_damage"]))
-		e.take_damage(roll["damage"], roll["crit"], origin_pos, 110.0, element())
+		e.take_damage(roll["damage"], roll["crit"], origin_pos, 110.0, element(), base_weapon_id)
 		player.manager.damage_obstacles_circle(e.global_position, 22.0,
 			float(data["chain_damage"]) * 0.5)
 	FX.chain_lightning(chain_points, Color(0.61, 1.0, 0.82))
-	Audio.play("laser", 1.1, -10.0)
+	Audio.play("chain", 1.18, -10.0)
+	return true

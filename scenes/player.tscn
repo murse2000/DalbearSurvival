@@ -24,7 +24,7 @@ z_index = 12
 position = Vector2(0, -18)
 texture = ExtResource("2_sheet")
 hframes = 4
-vframes = 3
+vframes = 5
 
 [node name="WeaponHolder" type="Node2D" parent="."]
 position = Vector2(0, -14)

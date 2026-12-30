@@ -19,7 +19,7 @@ func tick(delta: float) -> void:
 	if timer > 0.0:
 		return
 	var o := origin()
-	var target = player.manager.nearest(o, 760.0)
+	var target = player.manager.nearest(o, float(data["length"]))
 	if target == null:
 		timer = 0.2
 		return
@@ -30,9 +30,10 @@ func tick(delta: float) -> void:
 		var a := base + deg_to_rad(-8.0 + i * 8.0)
 		var d := Vector2.from_angle(a)
 		var end := o + d * float(data["length"])
-		player.manager.damage_line(o, end, float(data["width"]), float(data["damage"]), player, element())
+		var damage := float(data["damage"] if i == 1 else data["side_damage"])
+		player.manager.damage_line(o, end, float(data["width"]), damage, player, element(), base_weapon_id)
 		FX.laser_fx(o, end, COLORS[i % COLORS.size()], float(data["width"]))
 	FX.impact(0.05, 0.025, 0.01)
 	FX.shake(4.0, 0.22)
 	Audio.play("laser", 0.9, -2.0)
-	timer = cooldown()
+	timer = _next_interval(timer, cooldown())

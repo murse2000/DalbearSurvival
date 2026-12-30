@@ -4,6 +4,10 @@
 
 # Exported builds and release artifacts
 build/
+# 게임 프로젝트의 빌드 결과는 제외하고 Godot 스캔 제외 표식만 추적한다.
+!/build/
+/build/*
+!/build/.gdignore
 *.apk
 *.aab
 *.exe
@@ -29,4 +33,10 @@ docs/**/*.import
 
 # Play Developer API service account keys
 secrets/
+
+# 출시 서명에 사용하는 로컬 키 파일
+*.keystore
+*.jks
+*.p12
+*.pem
 

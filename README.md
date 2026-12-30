@@ -57,6 +57,7 @@ godot --headless --path . --export-debug "Android" build/DALBEAR.apk
 
 | 입력 | 동작 |
 |---|---|
+| 로비 편성 카드 | 달곰 초상화를 누르면 이전 페이지, 오른쪽 정보를 누르면 다음 페이지로 이동합니다. 카드에 초점이 있으면 좌우 방향키 또는 패드 방향 버튼을 사용합니다. |
 | `WASD` / 방향키 | 이동 |
 | `Space` / 패드 B | 대시 (짧은 무적 + 이동) |
 | `Q` / 패드 Y | 궁극기 **달빛 심판** (킬로 충전) |
@@ -89,6 +90,9 @@ godot --headless --path . --export-debug "Android" build/DALBEAR.apk
 - Android 설정: **가로·세로 자동 회전(센서)**, 1280×720 기준 `canvas_items` 스트레치, ETC2/ASTC 텍스처 임포트, arm64-v8a.
 - 기기를 돌리면 화면이 따라 회전합니다. 전투 HUD·카메라·전선 선택 화면은 새 방향에 맞춰 다시 배치됩니다.
 - Android 빌드에는 Godot 4.7.1 Android export template, Android SDK, JDK, 디버그 키스토어가 필요합니다.
+- Android 에뮬레이터에서 시작 이미지 이후 로비가 보이지 않으면 로그의 GPU 이름과 `CanvasShaderGLES3: Program linking failed` 여부를 함께 확인합니다. SwiftShader에서 `GL_MAX_FRAGMENT_UNIFORM_VECTORS (261)` 초과가 기록된 경우 같은 APK를 호스트 GPU와 ARM64 실기기에서도 비교합니다. 시작 이미지 표시만으로 로비·전투 렌더링 성공을 판정하지 않습니다. [Godot 관련 이슈](https://github.com/godotengine/godot/issues/109550)
+
+- 저장한 앱 실행별 logcat 파일을 `python tools/android_render_log.py build/emulator.log build/device.log`로 비교할 수 있습니다. UTF-8 및 BOM이 있는 UTF-16 로그에서 GPU 이름과 오류별 첫 줄 번호를 추출해 `build/regression/android-render.json`에 UTF-8로 기록합니다. 종료 코드 1은 지정한 셰이더 오류, 2는 입력 또는 GPU 식별 문제, 0은 GPU가 식별되고 지정한 오류가 발견되지 않았다는 의미입니다. 화면 표시 여부는 별도로 확인해야 합니다.
 
 ### 모바일 설정
 설정 화면(타이틀·일시정지)에서 기기에 맞게 조절할 수 있습니다. 세로 화면에서는 설정 패널이 화면 폭에 맞춰 크게 표시됩니다.
@@ -336,10 +340,11 @@ godot --headless --path . --export-debug "Android" build/DALBEAR.apk
 - 모든 강화가 끝나면 회복/경험치/필살기 카드가 등장합니다.
 
 ### 리롤 & 밴
-- **리롤 (R / 버튼)**: 현재 3장의 강화 카드를 다시 뽑습니다. 진화 카드가 조건을 충족했다면 리롤 후에도 확정 등장합니다.
+- **무기 진화 (G / 패드 RB / 버튼)**에서 현재 카드 번호와 진화 재료를 비교하고 목표를 변경할 수 있습니다. 목표 변경만으로 현재 카드가 교체되지는 않습니다.
+- **리롤 (R / 패드 Y / 버튼)**은 새 후보를 우선합니다. 진화 카드는 최대 두 장까지 나오며, 조건을 충족한 목표 진화가 우선입니다. 유지된 카드는 같은 자리에 남고 새 후보에는 ‘교체’가 표시됩니다. 새 후보가 없으면 횟수를 소모하지 않습니다.
 - **밴 (B / 버튼)**: 제외할 카드를 고르는 모드로 들어갑니다. 카드가 붉게 변하고, 한 장을 선택하면
   그 무기/패시브는 **이번 런에서 다시 등장하지 않습니다** (진화 카드도 함께 제외). `ESC`로 취소할 수 있습니다.
-- 밴은 레벨 업 선택을 소모하지 않으며, 제외 후 즉시 새로운 3장이 제시됩니다.
+- 밴은 레벨 업 선택을 소모하지 않습니다. 제외한 자리와 해당 진화에만 쓰이던 능력치 상한 도달 재료를 교체합니다. 교체할 후보가 부족하면 제외 횟수를 소모하지 않습니다.
 - 남은 리롤/밴 횟수는 레벨 업 화면 하단에 표시됩니다.
 
 ### 무기
@@ -379,6 +384,8 @@ godot --headless --path . --export-debug "Android" build/DALBEAR.apk
 - 보유 유물은 일시정지 화면에 이름으로 표시되고, 획득 시 상단에 알림이 뜹니다.
 
 ### 중간 보스
+- 보스나 중간 보스가 등장하면 일반 적 증원까지 최소 한 번의 소환 간격을 둡니다. 두 보스가 함께 살아 있는 동안에는 일반 적 증원 속도가 중간 보스 진입 시의 배율을 넘지 않습니다.
+- 일반 증원 한 무리에는 정예가 최대 한 마리 등장합니다. 일시정지의 생존 정보에서 현재 예상 증원량을 볼 수 있습니다.
 - 각 전선 **1분 10초 / 2분 15초**에 맵 전용 중간 보스가 출현합니다.
 - 달빛 숲: **고목 수호자**(슬램) → **월식 추적자**(돌진)
 - 군체 분화구: **포자 모체**(소환·산성) → **군체 폭군**(슬램)
@@ -454,7 +461,10 @@ godot --headless --path . --export-debug "Android" build/DALBEAR.apk
 - Game ID: `583342371197`
 - OAuth Android 클라이언트 ID: `583342371197-6nfgel33vm8arksim93p29bak52sr8cc.apps.googleusercontent.com`
 - Play Games 업적·리더보드 ID는 `scripts/play_games_config.gd`에 추가합니다. ID가 비어 있으면 로컬 큐에 보관됩니다.
-- 로그인하면 메타 진행과 진행 중인 런 체크포인트가 **자동으로 클라우드 저장**됩니다. 런 종료·앱 전환·저장 변경 후 주기적으로(최소 3분 간격) 업로드합니다.
+- 새 기기에서 처음 로그인하거나 계정을 바꾸면 자동 업로드가 보류됩니다. 기존 버전에서 업데이트한 뒤 이 기기에 저장 대상 계정이 기록되어 있지 않아도 한 번 선택해야 합니다.
+- 로비의 **기록 선택**에서 **클라우드 기록 비교**를 열어 장비·재화·이어하기 기록을 확인하세요. **클라우드로 복원**은 기기 기록을 교체합니다. **기기 기록 유지**는 비교만 닫고 자동 업로드 보류를 유지합니다.
+- 기기 기록으로 시작하려면 **클라우드 저장**에서 대상 계정을 확인하고 **기기 기록으로 저장**을 누르세요. 기존 계정 기록은 교체되며 두 기록은 합쳐지지 않습니다.
+- 직접 저장 또는 복원이 성공하면 해당 계정에 대해 전투 종료·앱 전환·진행 변경 후 자동 업로드가 활성화됩니다. 기기 저장은 자동 업로드 보류 중에도 계속됩니다.
 - 클라우드 세이브는 기존 로컬 세이브와 런 체크포인트를 먼저 백업한 뒤 적용합니다. 실행 중에는 불러올 수 없습니다.
 - Android Gradle 빌드가 필요합니다. 빌드 템플릿이 없으면 Godot에서 `Project > Install Android Build Template`을 실행하세요.
 - Play Console에서 **Play Games Services → Configuration → Credentials**에 Android OAuth 클라이언트를 연결해야 로그인이 동작합니다. OAuth 동의 화면에는 `games`, `games_lite`, `drive.appdata` 범위가 필요합니다.
@@ -658,7 +668,7 @@ DalbearSurvival/
 │  ├─ art/                       # 캐릭터/친구 5종, 외계인, 환경, UI, 타이틀 원화
 │  ├─ particles/                 # Kenney CC0 파티클 (라이선스 포함)
 │  ├─ ui/pixel_adventure/                # Kenney Pixel Adventure CC0 픽셀 UI
-│  ├─ audio/                     # 직접 생성한 SFX + 64초 루프 BGM
+│  ├─ audio/                     # 달곰 효과음 37개와 캠프·전투·보스 음악
 │  └─ fonts/                     # Galmuri11 (OFL)
 ├─ screenshots/
 ├─ tools/                        # 에셋 생성 스크립트 (Python/Pillow/NumPy)
@@ -705,8 +715,8 @@ DalbearSurvival/
   python gen_new_content.py
   python gen_relics.py
   python gen_stage_thumbs.py
-  python gen_audio.py
   ```
+  게임 오디오는 `assets/audio/`에 포함되어 있습니다. 기존 `gen_audio.py`, `gen_themes.py`, `make_gacha_fx_assets.py`의 합성음은 `build/legacy-audio/`에 저장됩니다.
   `Pillow`, `numpy`, `ffmpeg`가 필요합니다.
 - **디버그 캡처** (개발용):
   ```bash

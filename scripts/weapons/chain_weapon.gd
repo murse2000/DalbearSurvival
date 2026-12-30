@@ -4,64 +4,100 @@ extends WeaponBase
 ## higher levels. Every link gets a jagged arc and a small impact flare.
 
 const CHAIN_COLOR := Color(0.55, 0.94, 1.0)
+const CHAIN_REACH := 600.0
+const CIRCUIT_REACH := 620.0
 
 
 func weapon_id() -> String:
 	return "chain"
 
 
+# 첫 줄기는 가까운 적을 막고, 추가 줄기는 사거리 안의 보스를 우선한다.
+static func chain_paths(manager, start: Vector2, stats: Dictionary, reach: float) -> Array:
+	var candidates: Array = manager.query_circle(start, reach)
+	var paths := []
+	var used := {}
+	for branch in int(stats.chains):
+		var first = null
+		if branch > 0:
+			for major in [Game.boss, Game.miniboss]:
+				if is_instance_valid(major) and candidates.has(major) and not used.has(major):
+					first = major
+					break
+		if first == null:
+			first = _closest_unused(candidates, start, used)
+		if first == null:
+			break
+		used[first] = true
+		paths.append([first])
+
+	# 한 줄기가 주변 대상을 독점하지 않도록 한 번에 한 칸씩 뻗는다.
+	for step in range(1, int(stats.jumps)):
+		var extended := false
+		for path in paths:
+			if path.size() != step:
+				continue
+			var pos: Vector2 = path.back().global_position
+			var next = _closest_unused(manager.query_circle(pos, stats.range), pos, used)
+			if next != null:
+				path.append(next)
+				used[next] = true
+				extended = true
+		if not extended:
+			break
+	return paths
+
+
+static func _closest_unused(candidates: Array, pos: Vector2, used: Dictionary):
+	var best = null
+	var distance := INF
+	for enemy in candidates:
+		if used.has(enemy):
+			continue
+		var d := pos.distance_squared_to(enemy.global_position)
+		if d < distance:
+			distance = d
+			best = enemy
+	return best
+
+
+static func circuit_heal(stats: Dictionary, hits: int) -> float:
+	return minf(hits * float(stats["heal"]), float(stats["max_heal"]))
+
+
+static func target_count(manager, start: Vector2, stats: Dictionary, reach: float) -> int:
+	var total := 0
+	for path in chain_paths(manager, start, stats, reach):
+		total += path.size()
+	return total
+
+
+func _fire_chain(reach: float, tint: Color) -> int:
+	var start := origin()
+	var hits := 0
+	for path in chain_paths(player.manager, start, data, reach):
+		var points: Array = [start]
+		for enemy in path:
+			# 앞선 연쇄나 엄폐물 폭발로 사라진 대상은 피해와 회복에서 제외한다.
+			if not is_instance_valid(enemy) or enemy.dead or not enemy.targetable:
+				continue
+			var falloff := GameData.chain_damage_factor(points.size() - 1)
+			var damage := float(data.damage) * falloff
+			var roll: Dictionary = player.roll_damage(damage)
+			points.append(enemy.global_position)
+			enemy.take_damage(roll.damage, roll.crit, start, 85.0, element(), base_weapon_id)
+			player.manager.damage_obstacles_circle(points.back(), 22.0, damage * 0.6)
+			hits += 1
+		if points.size() > 1:
+			FX.chain_lightning(points, tint)
+	return hits
+
+
 func tick(delta: float) -> void:
 	timer -= delta
 	if timer > 0.0:
 		return
-	var origin_pos := origin()
-	var candidates: Array = player.manager.query_circle(origin_pos, 600.0)
-	if candidates.is_empty():
-		timer = 0.22
-		return
-	var used := {}
-	var arcs := 0
-	for c in int(data["chains"]):
-		var first = null
-		var best := 1e20
-		for e in candidates:
-			if e.dead or used.has(e.get_instance_id()):
-				continue
-			var d: float = origin_pos.distance_squared_to(e.global_position)
-			if d < best:
-				best = d
-				first = e
-		if first == null:
-			break
-		used[first.get_instance_id()] = true
-		var points: Array = [origin_pos, first.global_position]
-		var victims: Array = [first]
-		var current = first
-		for j in int(data["jumps"]) - 1:
-			var next = null
-			var nearest := 1e20
-			for e in player.manager.query_circle(current.global_position, float(data["range"])):
-				if e.dead or used.has(e.get_instance_id()):
-					continue
-				var d: float = current.global_position.distance_squared_to(e.global_position)
-				if d < nearest:
-					nearest = d
-					next = e
-			if next == null:
-				break
-			used[next.get_instance_id()] = true
-			points.append(next.global_position)
-			victims.append(next)
-			current = next
-		for i in victims.size():
-			var falloff := maxf(0.58, 1.0 - float(i) * 0.075)
-			var roll: Dictionary = player.roll_damage(float(data["damage"]) * falloff)
-			victims[i].take_damage(roll["damage"], roll["crit"], origin_pos, 85.0, element())
-			player.manager.damage_obstacles_circle(victims[i].global_position, 22.0,
-				float(data["damage"]) * falloff * 0.6)
-		FX.chain_lightning(points, CHAIN_COLOR)
-		arcs += 1
-	if arcs == 0:
+	if _fire_chain(CHAIN_REACH, CHAIN_COLOR) == 0:
 		timer = 0.22
 		return
 	FX.flash(Color(0.45, 0.8, 1.0), 0.06, 0.18)
@@ -69,5 +105,5 @@ func tick(delta: float) -> void:
 	FX.shake(3.8, 0.2)
 	if int(data["chains"]) >= 3:
 		FX.speed_lines(0.22, CHAIN_COLOR)
-	Audio.play("laser", randf_range(1.05, 1.18), -5.0)
-	timer = cooldown()
+	Audio.play("chain", randf_range(0.96, 1.06), -5.0)
+	timer = _next_interval(timer, cooldown())

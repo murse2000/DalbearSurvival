@@ -63,6 +63,8 @@ const GACHA_LEGENDARIES := [
 ]
 
 const GACHA_LEGENDARY_RATE := 0.0025
+const GACHA_EPIC_OR_HIGHER := 0.05
+const GACHA_RARE_OR_HIGHER := 0.30
 const GACHA_PITY_LIMIT := 120
 
 const RARITY_ORDER := ["common", "rare", "epic", "legendary"]
@@ -542,10 +544,40 @@ static func enhance_cost(item: Dictionary) -> int:
 	return int(round((10.0 + float(lv) * 7.0) * float(r["shard_mult"])))
 
 
+static func enhancement_plan(item: Dictionary, target: int, budget: int) -> Dictionary:
+	var preview := item.duplicate()
+	var level := int(item.get("level", 1))
+	var cap := max_level(item)
+	var affordable := level
+	var total := 0
+	var cost := 0
+	for step in range(level, cap):
+		preview["level"] = step
+		total += enhance_cost(preview)
+		if total <= budget:
+			affordable = step + 1
+		if step < target:
+			cost = total
+	preview["level"] = target
+	return {"item": preview, "cost": cost, "affordable": affordable}
+
+
 static func dismantle_value(item: Dictionary) -> int:
 	var r := rarity(String(item.get("rarity", "common")))
 	var lv := maxi(1, int(item.get("level", 1)))
 	return maxi(3, int(round((7.0 + float(lv) * 4.0) * float(r["shard_mult"]) * 0.6)))
+
+
+static func next_weapon_upgrade(item: Dictionary) -> int:
+	var current := starting_weapon_level(item)
+	if current == 0:
+		return 0
+	var preview := item.duplicate()
+	for level in range(int(item.get("level", 1)) + 1, max_level(item) + 1):
+		preview["level"] = level
+		if starting_weapon_level(preview) > current:
+			return level
+	return 0
 
 
 static func starting_weapon_level(item: Dictionary) -> int:
@@ -553,6 +585,16 @@ static func starting_weapon_level(item: Dictionary) -> int:
 		return 0
 	var lv := 1 + int((maxi(1, int(item.get("level", 1))) - 1) / 4)
 	return clampi(lv, 1, 4)
+
+
+static func _drop_level(rarity_id: String, level: int) -> int:
+	return clampi(level, 1, int(RARITIES[rarity_id]["max_level"]))
+
+
+static func drop_level_text(level: int) -> String:
+	var low := _drop_level("common", level)
+	var high := _drop_level("legendary", level)
+	return "Lv.%d" % low if low == high else "Lv.%d–%d" % [low, high]
 
 
 static func make_item(slot: String, rarity_id: String, level: int = 1,
@@ -569,18 +611,38 @@ static func make_item(slot: String, rarity_id: String, level: int = 1,
 		"uid": "",
 		"slot": slot,
 		"rarity": rarity_id,
-		"level": clampi(level, 1, int(RARITIES[rarity_id]["max_level"])),
+		"level": _drop_level(rarity_id, level),
 		"weapon_id": weapon_id,
 	}
 
 
-static func roll_rarity(luck: float = 0.0) -> String:
-	var weights := {
+static func drop_weights(luck: float) -> Dictionary:
+	return {
 		"common": maxf(20.0, 60.0 - luck * 8.0),
 		"rare": 27.0 + luck * 2.0,
 		"epic": 10.0 + luck * 5.0,
 		"legendary": 3.0 + luck * 2.2,
 	}
+
+
+static func drop_rates(luck: float) -> Dictionary:
+	var rates := drop_weights(luck)
+	var total := 0.0
+	for id in RARITY_ORDER:
+		total += float(rates[id])
+	for id in RARITY_ORDER:
+		rates[id] = 100.0 * float(rates[id]) / total
+	return rates
+
+
+static func legendary_chance(reward: Dictionary) -> float:
+	# 전투 장비는 매번 독립 추첨하므로 전부 전설이 아닐 확률의 여집합을 쓴다.
+	var chance := float(drop_rates(reward.luck).legendary) / 100.0
+	return 100.0 * (1.0 - pow(1.0 - chance, int(reward.drop_count)))
+
+
+static func roll_rarity(luck: float = 0.0) -> String:
+	var weights := drop_weights(luck)
 	var total := 0.0
 	for id in RARITY_ORDER:
 		total += float(weights[id])

@@ -3,6 +3,11 @@ extends RefCounted
 
 ## Moon companions unlocked by the altar's companion level.
 
+const ROLES := {
+	"bolt": "단일 공격", "double": "최대 2명 공격", "aoe": "범위 공격",
+	"crit": "확정 치명타", "heal": "체력 회복",
+}
+
 const LIST := [
 	{
 		"id": "star", "name": "별이", "title": "MOON BOLT",
@@ -15,7 +20,7 @@ const LIST := [
 	},
 	{
 		"id": "frost", "name": "서리", "title": "FROST SHARD",
-		"desc": "서로 다른 두 적을 얼려 이동을 늦춥니다.",
+		"desc": "가까운 적을 최대 둘까지 공격해 이동을 늦춥니다.",
 		"element": "frost", "kind": "double", "unlock": 2,
 		"damage": 0.72, "interval": 1.1,
 		"icon": "res://assets/art/ui/icon_coolant.png",
@@ -33,7 +38,7 @@ const LIST := [
 	},
 	{
 		"id": "shade", "name": "그림자", "title": "VOID DAGGER",
-		"desc": "공허 단검으로 강한 치명타를 노립니다.",
+		"desc": "공허 단검으로 한 적에게 확정 치명타를 가합니다.",
 		"element": "void", "kind": "crit", "unlock": 4,
 		"damage": 1.2, "interval": 1.15,
 		"icon": "res://assets/art/ui/icon_singularity.png",
@@ -50,6 +55,19 @@ const LIST := [
 		"color": Color(1.0, 0.86, 0.48),
 	},
 ]
+
+
+static func attack_interval(data: Dictionary, level: int) -> float:
+	return maxf(0.65, (1.55 - float(level) * 0.12) * float(data["interval"]))
+
+
+static func base_damage(data: Dictionary, level: int) -> float:
+	var bonus := 1.55 if data["kind"] == "crit" else 1.0
+	return (6.0 + float(level) * 3.0) * float(data["damage"]) * bonus
+
+
+static func healing(level: int) -> float:
+	return 4.0 + float(level) * 2.0
 
 
 static func all() -> Array:

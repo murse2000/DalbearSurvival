@@ -6,6 +6,12 @@ var _args: PackedStringArray
 var _portrait := false
 var _reloading := false
 var _page := 0
+var _goals_only := false
+var _filter_button: Button
+var _retry_button: Button
+var _summary: Label
+static var _rotation_view := {}
+var _entries: Array = []
 var _per_page := 8
 var _page_label: Label
 var _prev_btn: Button
@@ -24,7 +30,8 @@ func _ready() -> void:
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	get_tree().paused = false
 	Engine.time_scale = 1.0
-	_args = OS.get_cmdline_user_args()
+	_args = Game.development_args()
+	Audio.play_theme(Audio.CAMP)
 	Audio.set_music_volume(-18.0, 1.0)
 	Audio.set_music_pitch(1.0)
 	_portrait = _is_portrait()
@@ -44,6 +51,7 @@ func _on_viewport_resized() -> void:
 	if _is_portrait() == _portrait:
 		return
 	_reloading = true
+	_rotation_view = {"page": _page, "goals": _goals_only}
 	get_tree().reload_current_scene.call_deferred()
 
 
@@ -51,7 +59,7 @@ func _build() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 
 	var bg := TextureRect.new()
-	bg.texture = load("res://assets/art/ui/title_bg.png")
+	bg.texture = load("res://assets/art/ui/camp.png")
 	if _portrait:
 		bg.position = Vector2(-180, -14)
 		bg.size = Vector2(1080, 1308)
@@ -78,17 +86,28 @@ func _build() -> void:
 	var title := UIKit.label("업적", 40 if _portrait else 44, UIKit.GOLD, 7)
 	title.position = Vector2(24, 38) if _portrait else Vector2(52, 42)
 	add_child(title)
-	var sub := UIKit.label("전선에서 쌓은 기록. 달성한 업적은 자동으로 저장됩니다.", 14 if _portrait else 15, UIKit.CREAM)
+	var sub := UIKit.label("업적 달성 시 다이아 %d개가 자동 지급됩니다." % AchievementData.DIAMONDS, 14 if _portrait else 15, UIKit.CREAM)
 	sub.position = Vector2(26, 94) if _portrait else Vector2(56, 96)
 	add_child(sub)
 
-	var done := 0
-	for a in AchievementData.all():
-		if AchievementData.is_complete(a):
-			done += 1
-	var summary := UIKit.label("달성  %d / %d" % [done, AchievementData.all().size()], 14, UIKit.GOLD)
-	summary.position = Vector2(26, 120) if _portrait else Vector2(56, 120)
-	add_child(summary)
+	_summary = UIKit.label("", 14, UIKit.GOLD)
+	_summary.position = Vector2(26, 120) if _portrait else Vector2(56, 120)
+	add_child(_summary)
+	_retry_button = UIKit.button("보상 다시 받기", Vector2(162, 46))
+	_retry_button.position = Vector2(338, 86) if _portrait else Vector2(880, 86)
+	_retry_button.add_theme_font_size_override("font_size", 16)
+	_retry_button.pressed.connect(_retry_rewards)
+	add_child(_retry_button)
+	_filter_button = UIKit.button("다음 목표", Vector2(180, 46))
+	_filter_button.position = Vector2(514, 86) if _portrait else Vector2(1058, 86)
+	_filter_button.add_theme_font_size_override("font_size", 18)
+	_filter_button.pressed.connect(_toggle_goals)
+	add_child(_filter_button)
+	_refresh_rewards()
+	_goals_only = bool(_rotation_view.get("goals", false)) and not _filter_button.disabled
+	_page = int(_rotation_view.get("page", 0))
+	_rotation_view.clear()
+	_filter_entries()
 
 	var back := UIKit.button("← 돌아가기", Vector2(164, 42))
 	back.position = Vector2(540, 22) if _portrait else Vector2(1074, 30)
@@ -120,11 +139,61 @@ func _build() -> void:
 	add_child(_next_btn)
 	_build_page()
 
-	var hint := UIKit.label("달성한 업적은 자동으로 저장됩니다 · 새 업적은 전선에서 갱신됩니다", 11, UIKit.MUTED)
+	var hint := UIKit.label("다음 목표  [F / X]     ·     페이지 이동  [← → / LB RB]     ·     돌아가기  [Esc / B]", 13, UIKit.MUTED)
 	hint.position = Vector2(0, 1190) if _portrait else Vector2(0, 698)
 	hint.size = Vector2(720, 18) if _portrait else Vector2(1280, 18)
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	add_child(hint)
+
+
+func _refresh_rewards() -> void:
+	var done := 0
+	var pending := 0
+	for a in AchievementData.all():
+		if Game.achievements.has(a["id"]):
+			done += 1
+		elif AchievementData.is_complete(a):
+			pending += 1
+	_summary.text = "달성 %d / %d" % [done + pending, AchievementData.all().size()]
+	_filter_button.disabled = done + pending == AchievementData.all().size()
+	_retry_button.visible = pending > 0
+	if pending > 0:
+		_summary.text += "  ·  지급 대기 ◆ %d" % (pending * AchievementData.DIAMONDS)
+		_retry_button.grab_focus()
+	else:
+		_summary.text += "  ·  남은 보상 ◆ %d" % ((AchievementData.all().size() - done) * AchievementData.DIAMONDS)
+
+
+func _retry_rewards() -> void:
+	var earned := Game._check_achievements()
+	_refresh_rewards()
+	_build_page()
+	if earned > 0:
+		_summary.text = "업적 보상 ◆ %d 지급 완료  ·  보유 ◆ %d" % [earned, Game.diamonds]
+		Audio.play("levelup", 1.1, -6.0)
+	elif _retry_button.visible:
+		_summary.text = "저장 실패  ·  저장 공간을 확인하세요."
+		Audio.play_click()
+
+
+func _toggle_goals() -> void:
+	if _filter_button.disabled:
+		return
+	Audio.play_click()
+	_goals_only = not _goals_only
+	_page = 0
+	_filter_entries()
+	_build_page()
+
+
+func _filter_entries() -> void:
+	_entries = AchievementData.all().duplicate()
+	if _goals_only:
+		_entries = _entries.filter(func(a): return not Game.achievements.has(a["id"]) and not AchievementData.is_complete(a))
+		_entries.sort_custom(func(a, b):
+			return AchievementData.value(a) / float(a["target"]) > AchievementData.value(b) / float(b["target"]))
+	_filter_button.text = "전체 업적" if _goals_only else "다음 목표"
+	_page = mini(_page, maxi(0, ceili(float(_entries.size()) / _per_page) - 1))
 
 
 func _build_page() -> void:
@@ -137,7 +206,7 @@ func _build_page() -> void:
 	_card_parent = get_node_or_null("ResponsiveContent")
 	if _card_parent == null:
 		_card_parent = self
-	var list := AchievementData.all()
+	var list := _entries
 	var start := _page * _per_page
 	var stop := mini(list.size(), start + _per_page)
 	for local_i in range(start, stop):
@@ -155,7 +224,7 @@ func _build_page() -> void:
 
 
 func _go_page(delta: int) -> void:
-	var pages := maxi(1, int(ceil(float(AchievementData.all().size()) / float(_per_page))))
+	var pages := maxi(1, int(ceil(float(_entries.size()) / float(_per_page))))
 	var next := clampi(_page + delta, 0, pages - 1)
 	if next == _page:
 		return
@@ -165,7 +234,8 @@ func _go_page(delta: int) -> void:
 
 
 func _make_card(a: Dictionary, pos: Vector2, w: float, h: float) -> Panel:
-	var done := AchievementData.is_complete(a)
+	var done := Game.achievements.has(a["id"])
+	var pending := not done and AchievementData.is_complete(a)
 	var accent := UIKit.GOLD if done else UIKit.BORDER
 	var card := Panel.new()
 	card.position = pos
@@ -174,7 +244,6 @@ func _make_card(a: Dictionary, pos: Vector2, w: float, h: float) -> Panel:
 		Color(0.075, 0.11, 0.155, 0.96) if done else Color(0.045, 0.07, 0.105, 0.94),
 		accent, 2 if done else 1, 10))
 	_card_parent.add_child(card)
-	UIKit.add_panel_ornament(card)
 
 	var icon := TextureRect.new()
 	icon.texture = load(String(a["icon"]))
@@ -182,7 +251,7 @@ func _make_card(a: Dictionary, pos: Vector2, w: float, h: float) -> Panel:
 	icon.size = Vector2(44, 44)
 	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	icon.modulate = Color(1, 1, 1, 1) if done else Color(0.55, 0.55, 0.62, 0.9)
 	card.add_child(icon)
 
@@ -191,20 +260,39 @@ func _make_card(a: Dictionary, pos: Vector2, w: float, h: float) -> Panel:
 	card.add_child(name_label)
 	var desc := UIKit.label(String(a["desc"]), 12, UIKit.MUTED)
 	desc.position = Vector2(70, 34)
-	desc.size = Vector2(w - 220.0, 18)
+	desc.size = Vector2(w - 256.0, 18)
 	desc.clip_text = true
 	card.add_child(desc)
 
-	var prog := UIKit.label(AchievementData.progress_text(a), 13, UIKit.GOLD if done else UIKit.MUTED)
+	var progress := "달성" if done else AchievementData.progress_text(a)
+	if pending:
+		progress = "지급 대기 ◆ %d" % AchievementData.DIAMONDS
+	var prog := UIKit.label(progress, 14, UIKit.CORAL if pending else (UIKit.GOLD if done else UIKit.CREAM))
 	prog.position = Vector2(w - 178.0, 28)
 	prog.size = Vector2(158, 20)
 	prog.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	card.add_child(prog)
 
+	var track := ColorRect.new()
+	track.position = Vector2(70, h - 16)
+	track.size = Vector2(w - 90, 6)
+	track.color = UIKit.BORDER
+	card.add_child(track)
+	var fill := ColorRect.new()
+	fill.color = UIKit.GOLD if done else UIKit.MINT
+	var ratio := 1.0 if done else clampf(AchievementData.value(a) / float(a["target"]), 0.0, 1.0)
+	fill.size = Vector2(track.size.x * ratio, 6)
+	track.add_child(fill)
+
 	if done:
 		var check := UIKit.label("✓", 18, UIKit.MINT)
 		check.position = Vector2(w - 32.0, 7)
 		card.add_child(check)
+	elif not pending:
+		var reward := UIKit.label("◆ %d" % AchievementData.DIAMONDS, 13, UIKit.GOLD_L)
+		reward.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		UIKit.place(reward, w - 110, 7, 90, 20)
+		card.add_child(reward)
 	return card
 
 
@@ -214,8 +302,21 @@ func _go_back() -> void:
 
 
 func _input(event: InputEvent) -> void:
+	if event is InputEventJoypadButton and event.pressed:
+		match event.button_index:
+			JOY_BUTTON_X: _toggle_goals()
+			JOY_BUTTON_LEFT_SHOULDER: _go_page(-1)
+			JOY_BUTTON_RIGHT_SHOULDER: _go_page(1)
+			JOY_BUTTON_B: _go_back()
+			_: return
+		get_viewport().set_input_as_handled()
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode == KEY_LEFT or event.keycode == KEY_PAGEUP or event.keycode == KEY_Q:
+		if event.keycode in [KEY_ENTER, KEY_SPACE] and get_viewport().gui_get_focus_owner() is Button:
+			return
+		if event.keycode == KEY_F:
+			_toggle_goals()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_LEFT or event.keycode == KEY_PAGEUP or event.keycode == KEY_Q:
 			_go_page(-1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_RIGHT or event.keycode == KEY_PAGEDOWN or event.keycode == KEY_E:
@@ -243,6 +344,7 @@ func _test_achievements() -> void:
 	var errors: Array = []
 	var old_stats: Dictionary = Game.stats.duplicate(true)
 	var old_ach: Dictionary = Game.achievements.duplicate(true)
+	var old_diamonds := Game.diamonds
 	var old_stages: Dictionary = Game.stage_records.duplicate(true)
 	Game.stats["total_kills"] = 100000
 	Game.stats["boss_kills"] = 500
@@ -281,6 +383,7 @@ func _test_achievements() -> void:
 				break
 	Game.stats = old_stats
 	Game.achievements = old_ach
+	Game.diamonds = old_diamonds
 	Game.stage_records = old_stages
 	Game.save_settings()
 	if errors.is_empty():

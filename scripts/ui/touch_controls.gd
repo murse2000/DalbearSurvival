@@ -12,22 +12,36 @@ var _ult_r := 46.0
 var _pause_c := Vector2(1218, 146)
 var _pause_r := 22.0
 var _design := Vector2(1280, 720)
-var _portrait := false
 var _layout_ready := false
+var _layout_size := Vector2.ZERO
+var _safe_bounds := Rect2()
+var _action_origin := Vector2.ZERO
+var _held_actions := {}
 
 var player
 var overlay
+var _hud
 var active := false
 var move_vector := Vector2.ZERO
+var guide_action := 0
+var dash_window := false
+var ultimate_window := false
+var ultimate_note := ""
 
 var _font: Font
 var _move_index := -1
+var _next_move_index := -1
+var _next_origin := Vector2.ZERO
+var _next_position := Vector2.ZERO
 var _dash_index := -1
 var _ult_index := -1
 var _mouse_move := false
 var _mouse_dash := false
 var _mouse_ult := false
 var _dash_requested := false
+const DASH_AIM_MS := 90
+var _dash_aim_until := 0
+var _dash_direction := Vector2.ZERO
 var _ult_requested := false
 var _dash_down := false
 var _ult_down := false
@@ -50,16 +64,29 @@ func _ready() -> void:
 	_use_touch_events = OS.has_feature("mobile") or DisplayServer.is_touchscreen_available()
 	visible = false
 	Settings.changed.connect(_on_settings_changed)
+	get_viewport().size_changed.connect(_on_settings_changed)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT or what == NOTIFICATION_APPLICATION_PAUSED:
+		_reset()
+	elif what == NOTIFICATION_APPLICATION_FOCUS_IN or what == NOTIFICATION_APPLICATION_RESUMED:
+		_layout_ready = false
 
 
 func _on_settings_changed() -> void:
+	_layout_ready = false
+	if is_instance_valid(player) and player.input_device == Player.TOUCH:
+		player.cancel_queued_dash()
 	_reset()
+	_apply_layout(get_viewport_rect().size)
 	queue_redraw()
 
 
-func bind(player_ref: Node, overlay_ref: Node) -> void:
+func bind(player_ref: Node, overlay_ref: Node, hud_ref: Node = null) -> void:
 	player = player_ref
 	overlay = overlay_ref
+	_hud = hud_ref
 
 
 func set_active(value: bool) -> void:
@@ -69,10 +96,37 @@ func set_active(value: bool) -> void:
 		_reset()
 
 
-func consume_dash() -> bool:
-	var value := _dash_requested
+func _request_dash(pos: Vector2, free_stick: bool) -> void:
+	# 다음 프레임의 재사용 대기시간 감소와 무관하게 누른 시점에 예약 여부를 결정한다.
+	_dash_requested = player.dash_cd <= Player.DASH_BUFFER
+	_dash_direction = move_vector
+	_dash_aim_until = 0
+	if _dash_requested and Settings.one_handed and free_stick:
+		_action_origin = pos
+		_dash_direction = player.look_dir
+		_dash_aim_until = Time.get_ticks_msec() + DASH_AIM_MS
+
+
+func _aim_dash(offset: Vector2, released: bool = false) -> void:
+	if Time.get_ticks_msec() >= _dash_aim_until:
+		return
+	if offset.length() >= _joy_r * 0.23:
+		_dash_direction = offset.normalized()
+		_dash_aim_until = 0
+	elif released:
+		_dash_aim_until = 0
+
+
+func is_aiming_dash() -> bool:
+	return _dash_requested and Time.get_ticks_msec() < _dash_aim_until
+
+
+func consume_dash(fallback: Vector2) -> Vector2:
+	if not _dash_requested or Time.get_ticks_msec() < _dash_aim_until:
+		return Vector2.ZERO
 	_dash_requested = false
-	return value
+	_dash_aim_until = 0
+	return _dash_direction if not _dash_direction.is_zero_approx() else fallback
 
 
 func consume_ultimate() -> bool:
@@ -87,8 +141,6 @@ func _process(_delta: float) -> void:
 		return
 	var vp := get_viewport_rect().size
 	_apply_layout(vp)
-	_ui_scale = minf(vp.x / _design.x, vp.y / _design.y)
-	_ui_offset = (vp - _design * _ui_scale) * 0.5
 	var blocking: bool = overlay != null and overlay.has_method("is_blocking") and overlay.is_blocking()
 	var should_show: bool = Game.running and not get_tree().paused and not blocking
 	if should_show != visible:
@@ -100,12 +152,25 @@ func _process(_delta: float) -> void:
 
 
 func _apply_layout(vp: Vector2) -> void:
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		_layout_ready = false
+		return
+	var bounds := Settings.display_bounds if OS.has_feature("mobile") else Rect2(Vector2.ZERO, vp)
+	# 조작 중에 시스템 바만 바뀌면 손을 뗄 때까지 버튼과 터치 기준점을 함께 유지한다.
+	if _layout_ready and vp == _layout_size and (bounds == _safe_bounds or has_active_touch()):
+		return
+	# 같은 화면에서 안전 영역만 바뀌면 이미 확정된 대시 방향은 유지한다.
+	if _layout_ready and vp != _layout_size and is_instance_valid(player) and player.input_device == Player.TOUCH:
+		player.cancel_queued_dash()
+	_layout_size = vp
+	_safe_bounds = bounds
 	var portrait := vp.y > vp.x
+	# 16:9 바깥의 여백까지 활용하고 그리기와 입력에 같은 안전 영역을 쓴다.
+	var reference := Vector2(720, 720) if portrait else Vector2(1280, 720)
+	_ui_scale = minf(bounds.size.x / reference.x, bounds.size.y / reference.y)
+	_ui_offset = bounds.position
+	_design = bounds.size / _ui_scale
 	if portrait:
-		# Fill the whole portrait screen: joystick bottom-left, actions
-		# bottom-right, pause top-right. The design height follows the device
-		# aspect so nothing floats in a letterboxed middle band.
-		_design = Vector2(720.0, 720.0 * vp.y / maxf(1.0, vp.x))
 		_joy_c = Vector2(112, _design.y - 160)
 		_joy_r = 104.0
 		_joy_k = 43.0
@@ -116,16 +181,14 @@ func _apply_layout(vp: Vector2) -> void:
 		_pause_c = Vector2(_design.x - 62, 122)
 		_pause_r = 28.0
 	else:
-		_design = Vector2(1280, 720)
-		# Keep the touch buttons above the bottom HUD row.
-		_joy_c = Vector2(150, 520)
+		_joy_c = Vector2(150, _design.y - 200)
 		_joy_r = 78.0
 		_joy_k = 32.0
-		_dash_c = Vector2(1120, 492)
+		_dash_c = _design - Vector2(160, 228)
 		_dash_r = 52.0
-		_ult_c = Vector2(982, 520)
+		_ult_c = _design - Vector2(298, 200)
 		_ult_r = 46.0
-		_pause_c = Vector2(1218, 146)
+		_pause_c = Vector2(_design.x - 62, 146)
 		_pause_r = 22.0
 	_touch_scale = Settings.joystick_scale_value()
 	_text_scale = _touch_scale * Settings.hud_scale_value() * (1.12 if portrait else 1.0)
@@ -133,18 +196,29 @@ func _apply_layout(vp: Vector2) -> void:
 	_joy_k *= _touch_scale
 	_dash_r *= _touch_scale
 	_ult_r *= _touch_scale
+	# 확대된 버튼 테두리 사이에도 간격을 남긴다.
+	_ult_c.x = minf(_ult_c.x, _dash_c.x - _dash_r - _ult_r - 18.0)
+	_joy_c.x = maxf(_joy_c.x, _joy_r + 10.0)
+	if Settings.one_handed:
+		# 대시는 엄지 안쪽에, 궁극기는 위쪽에 두고 크기 설정에 맞춰 간격을 유지한다.
+		_dash_c = _joy_c + Vector2.RIGHT * (_joy_r + _dash_r + 24.0)
+		_ult_c = _joy_c + Vector2(0.36, -0.94) * (_joy_r + _ult_r + 24.0)
 	if Settings.joystick_right():
 		_joy_c.x = _design.x - _joy_c.x
 		_dash_c.x = _design.x - _dash_c.x
 		_ult_c.x = _design.x - _ult_c.x
-	if not _layout_ready or portrait != _portrait:
-		_layout_ready = true
-		_portrait = portrait
-		_reset()
+	_layout_ready = true
+	_reset()
 
 
 func _reset() -> void:
+	dash_window = false
+	ultimate_window = false
+	ultimate_note = ""
+	_held_actions.clear()
+	_action_origin = Vector2.ZERO
 	_move_index = -1
+	_next_move_index = -1
 	_dash_index = -1
 	_ult_index = -1
 	_mouse_move = false
@@ -156,24 +230,58 @@ func _reset() -> void:
 	_knob_pos = _joy_c
 	_joy_origin = _joy_c
 	_dash_requested = false
+	_dash_aim_until = 0
+	_dash_direction = Vector2.ZERO
 	_ult_requested = false
 
 
+func has_active_touch() -> bool:
+	# 짧은 탭도 플레이어가 소비하기 전까지는 패드의 미세한 움직임으로 취소하지 않는다.
+	return _move_index >= 0 or _dash_down or _ult_down or _mouse_move or _dash_requested or _ult_requested
+
+
+func cancel_input() -> void:
+	_reset()
+	queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
-	if not active or not visible:
+	if not active or not visible or not _layout_ready or get_tree().paused or not Game.running:
+		return
+	if is_instance_valid(overlay) and overlay.is_blocking():
 		return
 	if _use_touch_events:
 		if event is InputEventScreenTouch:
 			_handle_screen_touch(event)
 		elif event is InputEventScreenDrag:
+			var pos := _to_design(event.position)
+			if event.index == _next_move_index:
+				_next_position = pos
+				_next_origin = pos - (pos - _next_origin).limit_length(_joy_r)
+				# 기술 버튼을 끌어 이동 중일 때는 두 번째 손가락의 작은 흔들림을 무시한다.
+				if _held_actions.has(_move_index) and pos.distance_to(_next_origin) >= _move_deadzone():
+					_take_next_move()
+					queue_redraw()
+				get_viewport().set_input_as_handled()
+				return
+			if _held_actions.has(event.index):
+				_held_actions[event.index] = pos
+				get_viewport().set_input_as_handled()
 			if event.index == _move_index:
-				_update_move(_to_design(event.position))
+				if _held_actions.has(event.index):
+					pos = _joy_c + pos - _action_origin
+				_aim_dash(pos - _joy_origin)
+				_update_move(pos)
 				queue_redraw()
+				get_viewport().set_input_as_handled()
 		return
 	if event is InputEventMouseButton:
 		_handle_mouse_button(event)
 	elif event is InputEventMouseMotion and _mouse_move:
-		_update_move(_to_design(event.position))
+		var pos := _to_design(event.position)
+		if _mouse_dash:
+			_aim_dash(pos - _action_origin)
+		_update_move(_joy_c + pos - _action_origin if _mouse_dash or _mouse_ult else pos)
 		queue_redraw()
 
 
@@ -185,16 +293,25 @@ func _to_design(pos: Vector2) -> Vector2:
 
 func _handle_screen_touch(event: InputEventScreenTouch) -> void:
 	var pos := _to_design(event.position)
-	if event.pressed:
-		if _hit(pos, _dash_c, _dash_r + 18.0 * _touch_scale):
+	if event.pressed and not event.canceled:
+		# 가상 버튼이 숨겨져 있을 때 첫 터치는 이동이나 일시정지만 허용한다.
+		var actions_visible: bool = player.input_device == Player.TOUCH
+		player.select_input_device(Player.TOUCH)
+		if actions_visible and _hits_dash(pos):
+			if _dash_index >= 0:
+				get_viewport().set_input_as_handled()
+				return
 			_dash_index = event.index
-			_dash_requested = true
+			_request_dash(pos, _move_index == -1)
 			_dash_down = true
 			queue_redraw()
 			get_viewport().set_input_as_handled()
-		elif _hit(pos, _ult_c, _ult_r + 18.0 * _touch_scale):
+		elif actions_visible and _hit(pos, _ult_c, _ult_r + 18.0 * _touch_scale):
+			if _ult_index >= 0:
+				get_viewport().set_input_as_handled()
+				return
 			_ult_index = event.index
-			_ult_requested = true
+			_ult_requested = player.ultimate_charge >= player.ultimate_max
 			_ult_down = true
 			queue_redraw()
 			get_viewport().set_input_as_handled()
@@ -202,43 +319,104 @@ func _handle_screen_touch(event: InputEventScreenTouch) -> void:
 			_toggle_pause()
 			get_viewport().set_input_as_handled()
 		elif _move_index == -1:
-			# Floating joystick: any non-button touch starts movement at the
-			# touch point, then the knob follows relative to that origin.
 			_move_index = event.index
 			_joy_origin = pos
 			_update_move(pos)
 			queue_redraw()
 			get_viewport().set_input_as_handled()
+		elif _next_move_index == -1:
+			# 두 손가락이 겹치는 동안은 먼저 누른 쪽이 계속 이동을 담당한다.
+			_next_move_index = event.index
+			_next_origin = pos
+			_next_position = pos
+			get_viewport().set_input_as_handled()
+		if Settings.one_handed and event.index in [_dash_index, _ult_index]:
+			_held_actions[event.index] = pos
+			if _move_index == -1:
+				_resume_action_stick()
 	else:
-		if event.index == _move_index:
+		if event.index == _next_move_index:
+			# 드래그 이벤트 없이 끝난 짧은 스와이프도 대시 조준 시간 안이면 방향을 반영한다.
+			if not event.canceled and _move_index == _dash_index:
+				_aim_dash(pos - _next_origin)
+			_next_move_index = -1
+			get_viewport().set_input_as_handled()
+			return
+		if event.index not in [_move_index, _dash_index, _ult_index]:
+			return
+		get_viewport().set_input_as_handled()
+		var stick_offset := pos - (_action_origin if _held_actions.has(event.index) else _joy_origin)
+		_held_actions.erase(event.index)
+		var owned_stick := event.index == _move_index
+		if owned_stick:
+			if not event.canceled:
+				_aim_dash(stick_offset, event.index == _dash_index)
 			_move_index = -1
 			move_vector = Vector2.ZERO
 			_knob_pos = _joy_c
 			_joy_origin = _joy_c
-			queue_redraw()
 		if event.index == _dash_index:
+			if event.canceled:
+				_dash_requested = false
+				_dash_aim_until = 0
+				if is_instance_valid(player):
+					player.cancel_queued_dash()
+			elif not owned_stick:
+				# 새 이동 손가락이 아직 방향을 정하지 않았다면 탭 당시의 방향으로 확정한다.
+				_dash_aim_until = 0
 			_dash_index = -1
 			_dash_down = false
-			queue_redraw()
 		if event.index == _ult_index:
+			if event.canceled:
+				_ult_requested = false
 			_ult_index = -1
 			_ult_down = false
-			queue_redraw()
+		if _move_index == -1 and _next_move_index >= 0:
+			_take_next_move()
+		elif _move_index == -1 and not _held_actions.is_empty():
+			_resume_action_stick()
+		queue_redraw()
+
+
+func _take_next_move() -> void:
+	_move_index = _next_move_index
+	_next_move_index = -1
+	_joy_origin = _next_origin
+	_aim_dash(_next_position - _next_origin)
+	_update_move(_next_position)
+
+
+func _resume_action_stick() -> void:
+	# 손을 바꿀 때는 남은 손가락의 현재 위치부터 이동만 다시 시작한다.
+	_move_index = _dash_index if _held_actions.has(_dash_index) else _ult_index
+	_action_origin = _held_actions[_move_index]
+	_joy_origin = _joy_c
+	_knob_pos = _joy_c
+	move_vector = Vector2.ZERO
 
 
 func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	if event.button_index != MOUSE_BUTTON_LEFT:
 		return
+	if event.canceled:
+		if _mouse_dash:
+			player.cancel_queued_dash()
+		if _mouse_move or _mouse_dash or _mouse_ult:
+			cancel_input()
+			get_viewport().set_input_as_handled()
+		return
 	var pos := _to_design(event.position)
 	if event.pressed:
-		if _hit(pos, _dash_c, _dash_r + 18.0 * _touch_scale):
+		var actions_visible: bool = player.input_device == Player.TOUCH
+		player.select_input_device(Player.TOUCH)
+		if actions_visible and _hits_dash(pos):
 			_mouse_dash = true
-			_dash_requested = true
+			_request_dash(pos, not _mouse_move)
 			_dash_down = true
 			get_viewport().set_input_as_handled()
-		elif _hit(pos, _ult_c, _ult_r + 18.0 * _touch_scale):
+		elif actions_visible and _hit(pos, _ult_c, _ult_r + 18.0 * _touch_scale):
 			_mouse_ult = true
-			_ult_requested = true
+			_ult_requested = player.ultimate_charge >= player.ultimate_max
 			_ult_down = true
 			get_viewport().set_input_as_handled()
 		elif _hit(pos, _pause_c, _pause_r + 12.0):
@@ -249,6 +427,10 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			_joy_origin = pos
 			_update_move(pos)
 			get_viewport().set_input_as_handled()
+		if Settings.one_handed and (_mouse_dash or _mouse_ult):
+			_mouse_move = true
+			_action_origin = pos
+			_joy_origin = _joy_c
 	else:
 		if _mouse_move:
 			_mouse_move = false
@@ -256,6 +438,7 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 			_knob_pos = _joy_c
 			_joy_origin = _joy_c
 		if _mouse_dash:
+			_aim_dash(pos - _action_origin, true)
 			_mouse_dash = false
 			_dash_down = false
 		if _mouse_ult:
@@ -264,76 +447,143 @@ func _handle_mouse_button(event: InputEventMouseButton) -> void:
 	queue_redraw()
 
 
+func _hits_dash(pos: Vector2) -> bool:
+	var dash_edge := pos.distance_to(_dash_c) - _dash_r
+	var ult_edge := pos.distance_to(_ult_c) - _ult_r
+	return dash_edge <= 18.0 * _touch_scale and dash_edge <= ult_edge
+
+
 func _hit(pos: Vector2, center: Vector2, radius: float) -> bool:
 	return pos.distance_to(center) <= radius
+
+
+func _move_deadzone() -> float:
+	return maxf(10.0, _joy_r * 0.12)
 
 
 func _update_move(pos: Vector2) -> void:
 	var delta := pos - _joy_origin
 	var dist := delta.length()
-	if dist < 10.0:
+	if dist < _move_deadzone():
 		move_vector = Vector2.ZERO
 		_knob_pos = _joy_origin
 		return
 	var dir := delta / dist
 	var clamped := minf(dist, _joy_r)
+	# 반경을 넘겨 끌면 기준점도 따라가므로 멀리 끌어도 같은 거리로 방향을 바꿀 수 있다.
+	if dist > _joy_r:
+		var shift := dir * (dist - _joy_r)
+		if _held_actions.has(_move_index) or _mouse_dash or _mouse_ult:
+			_action_origin += shift
+		else:
+			_joy_origin += shift
 	_knob_pos = _joy_origin + dir * clamped
-	var value := clamped / _joy_r
-	if value < 0.12:
-		move_vector = Vector2.ZERO
-	else:
-		move_vector = dir * value
+	move_vector = dir * (clamped / _joy_r)
 
 
 func _toggle_pause() -> void:
 	if overlay != null and overlay.has_method("toggle_pause"):
+		_reset()
 		Audio.play_click()
 		overlay.toggle_pause()
+
+
+func _stick_opacity(base: Vector2) -> float:
+	if not is_instance_valid(player) or _ui_scale <= 0.0:
+		return 1.0
+	# 입력 원점과 무관하게 화면 안쪽으로 보정된 스틱 그림만 흐리게 한다.
+	var point := _ui_offset + base * _ui_scale
+	var body: Rect2 = player.sprite_screen_rect()
+	var gap := point.distance_to(point.clamp(body.position, body.end))
+	var reach := _joy_r * _ui_scale
+	if gap <= reach * 0.8:
+		return 0.0
+	if is_instance_valid(_hud):
+		gap = minf(gap, _hud.warning_distance(point))
+	return smoothstep(reach * 0.8, reach * 1.25, gap)
 
 
 func _draw() -> void:
 	if not active:
 		return
 	draw_set_transform(_ui_offset, 0.0, Vector2(_ui_scale, _ui_scale))
+	if is_instance_valid(player) and player.input_device != Player.TOUCH:
+		_draw_pause()
+		return
 	var character_color := CharacterData.color(Game.selected_character)
+	var contrast := Settings.high_contrast_enabled()
 	var ready_dash := true
+	var can_queue := false
+	var queued_dash := false
 	var dash_ratio := 1.0
 	var ult_ratio := 0.0
 	if player != null and is_instance_valid(player):
 		ready_dash = player.dash_cd <= 0.0
+		queued_dash = player.has_queued_dash()
+		can_queue = not ready_dash and player.dash_cd <= Player.DASH_BUFFER
 		dash_ratio = 1.0 - clampf(player.dash_cd / maxf(0.01, player.dash_cd_max), 0.0, 1.0)
 		ult_ratio = clampf(player.ultimate_charge / maxf(0.01, player.ultimate_max), 0.0, 1.0)
 
-	# Joystick (floating: base follows the touch origin)
-	draw_circle(_joy_origin, _joy_r, Color(0.012, 0.025, 0.045, 0.58))
-	draw_arc(_joy_origin, _joy_r, 0.0, TAU, 64, Color(0.82, 0.9, 1.0, 0.34), 2.0, true)
-	draw_arc(_joy_origin, _joy_r - 10.0, 0.0, TAU, 64, Color(0.82, 0.9, 1.0, 0.14), 1.0, true)
+	# 터치 기준은 그대로 두고 화면 가장자리에서 그림만 안쪽으로 옮긴다.
+	var inset := Vector2.ONE * (_joy_r + 6.0)
+	var base := _joy_origin.clamp(inset, _design - inset)
+	var knob := base + (_knob_pos - _joy_origin) * ((_joy_r - _joy_k) / _joy_r)
+	var opacity := _stick_opacity(base)
+	draw_circle(base, _joy_r, Color(0.012, 0.025, 0.045, 0.58 * opacity))
+	draw_arc(base, _joy_r, 0.0, TAU, 64, Color.WHITE if contrast else Color(0.82, 0.9, 1.0, 0.34), 2.0, true)
+	draw_arc(base, _joy_r - 10.0, 0.0, TAU, 64, Color(0.82, 0.9, 1.0, 0.14 * opacity), 1.0, true)
 	for i in 4:
 		var a := TAU * float(i) / 4.0 + PI * 0.25
-		var p1 := _joy_origin + Vector2.from_angle(a) * (_joy_r - 14.0)
-		var p2 := _joy_origin + Vector2.from_angle(a) * (_joy_r - 4.0)
-		draw_line(p1, p2, Color(0.82, 0.9, 1.0, 0.22), 1.0, true)
-	draw_circle(_knob_pos, _joy_k, Color(0.82, 0.94, 1.0, 0.18))
-	draw_circle(_knob_pos, _joy_k - 4.0, Color(0.82, 0.94, 1.0, 0.42))
-	draw_arc(_knob_pos, _joy_k - 4.0, 0.0, TAU, 32, Color(1, 1, 1, 0.45), 1.0, true)
+		var p1 := base + Vector2.from_angle(a) * (_joy_r - 14.0)
+		var p2 := base + Vector2.from_angle(a) * (_joy_r - 4.0)
+		draw_line(p1, p2, Color(0.82, 0.9, 1.0, 0.22 * opacity), 1.0, true)
+	draw_circle(knob, _joy_k, Color(0.82, 0.94, 1.0, 0.18 * opacity))
+	draw_circle(knob, _joy_k - 4.0, Color(0.82, 0.94, 1.0, 0.42 * opacity))
+	draw_arc(knob, _joy_k - 4.0, 0.0, TAU, 32, Color.WHITE if contrast else Color(1, 1, 1, 0.45), 2.0, true)
+	if queued_dash or _dash_requested:
+		var aim: Vector2 = player.queued_dash_direction(move_vector) if queued_dash else _dash_direction
+		if aim.is_zero_approx():
+			aim = move_vector if move_vector.length() > 0.1 else player.look_dir
+		_draw_dash_arrow(base, aim.normalized(), Color.WHITE if contrast else UIKit.GOLD_L)
 
-	# Dash
+	# 조준 중에는 방향 확정을 기다리고, 예약 후에는 실제 발동 방향을 표시한다.
+	var aiming := is_aiming_dash()
+	var timing := dash_window and (ready_dash or can_queue) and not queued_dash and not aiming
 	var dash_color := Color(0.48, 0.94, 0.86) if ready_dash else Color(0.35, 0.48, 0.56)
+	if can_queue or queued_dash:
+		dash_color = Color(1.0, 0.85, 0.42)
+	if contrast and (ready_dash or can_queue):
+		dash_color = Color.WHITE
 	var dash_fill := Color(0.03, 0.11, 0.12, 0.72) if not _dash_down else Color(0.10, 0.30, 0.28, 0.82)
 	draw_circle(_dash_c, _dash_r, dash_fill)
 	draw_arc(_dash_c, _dash_r, 0.0, TAU, 48,
 		Color(dash_color.r, dash_color.g, dash_color.b, 0.55 if ready_dash else 0.28), 3.0, true)
 	draw_arc(_dash_c, _dash_r + 6.0, -PI * 0.5, -PI * 0.5 + TAU * dash_ratio, 40,
 		Color(dash_color.r, dash_color.g, dash_color.b, 0.85), 3.0, true)
-	_draw_center_text("대시", _dash_c + Vector2(0, 2), maxi(10, int(round(15.0 * _text_scale))),
-		Color(0.78, 1.0, 0.95) if ready_dash else Color(0.55, 0.66, 0.7))
-	if not ready_dash and player != null:
-		_draw_center_text("%.1f" % player.dash_cd, _dash_c + Vector2(0, 21 * _text_scale),
-			maxi(8, int(round(9.0 * _text_scale))), Color(0.6, 0.72, 0.76))
+	if timing:
+		_draw_evade_window(_dash_c, _dash_r, dash_color)
+	var caption := ""
+	if aiming:
+		caption = "조준 중"
+	elif queued_dash:
+		caption = "예약됨"
+	elif can_queue:
+		caption = "예약 가능"
+	elif timing:
+		caption = "회피"
+	elif not ready_dash:
+		caption = "%.1f" % (ceilf(player.dash_cd * 10.0) / 10.0)
+	var dash_size := Vector2.ONE * _dash_r * (1.0 if caption.is_empty() else 0.82)
+	var dash_center := _dash_c if caption.is_empty() else _dash_c - Vector2(0, _dash_r * 0.2)
+	draw_texture_rect(preload("res://assets/art/ui/icon_dash.png"),
+		Rect2(dash_center - dash_size * 0.5, dash_size), false, Color.WHITE if ready_dash or can_queue else Color.GRAY)
+	if not caption.is_empty():
+		_draw_center_text(caption, _dash_c + Vector2(0, _dash_r * 0.46),
+			maxi(11, int(round(13.0 * _text_scale))), dash_color if can_queue or timing else Color.WHITE)
 
 	# Ultimate
 	var ult_ready := ult_ratio >= 1.0
-	var ult_color := character_color.lerp(Color.WHITE, 0.2)
+	var ult_color := Color.WHITE if contrast else character_color.lerp(Color.WHITE, 0.2)
 	var ult_fill := Color(0.08, 0.07, 0.02, 0.75) if not ult_ready else Color(0.23, 0.18, 0.05, 0.88)
 	if _ult_down:
 		ult_fill = Color(0.36, 0.28, 0.08, 0.9)
@@ -342,16 +592,62 @@ func _draw() -> void:
 		Color(ult_color.r, ult_color.g, ult_color.b, 0.5 if ult_ready else 0.25), 3.0, true)
 	draw_arc(_ult_c, _ult_r + 6.0, -PI * 0.5, -PI * 0.5 + TAU * ult_ratio, 40,
 		Color(ult_color.r, ult_color.g, ult_color.b, 0.9), 3.0, true)
-	_draw_center_text("궁극기", _ult_c + Vector2(0, 0), maxi(9, int(round(13.0 * _text_scale))),
-		Color(1.0, 0.93, 0.72) if ult_ready else Color(0.62, 0.62, 0.58))
-	_draw_center_text("%d%%" % int(round(ult_ratio * 100.0)), _ult_c + Vector2(0, 20 * _text_scale),
-		maxi(8, int(round(9.0 * _text_scale))), Color(0.72, 0.7, 0.62))
+	var ult_size := Vector2.ONE * _ult_r * 0.88
+	draw_texture_rect(preload("res://assets/art/ui/icon_ultimate.png"),
+		Rect2(_ult_c - ult_size * Vector2(0.5, 0.72), ult_size), false, Color.WHITE if ult_ready else Color.GRAY)
+	var charge := ultimate_note
+	if ultimate_window and ult_ready:
+		_draw_evade_window(_ult_c, _ult_r, Color.WHITE if contrast else UIKit.GOLD_L)
+		charge = "무적"
+	elif charge.is_empty():
+		charge = "준비" if ult_ready else "%d%%" % floori(ult_ratio * 100.0)
+	if not ult_ready and is_instance_valid(player) and ultimate_note.is_empty():
+		var remaining: int = player.ultimate_kills_left()
+		if _ult_down or remaining <= 5:
+			charge = "%d킬 남음" % remaining
+	_draw_center_text(charge, _ult_c + Vector2(0, 20 * _text_scale),
+		maxi(11, int(round(12.0 * _text_scale))), UIKit.GOLD_L if ult_ready and not contrast else Color.WHITE)
 
-	# Pause
+	match guide_action:
+		Settings.LEARN_MOVE:
+			_highlight_control(base, _joy_r, "이동")
+		Settings.LEARN_DASH:
+			_highlight_control(_dash_c, _dash_r, "대시")
+		Settings.LEARN_ULT:
+			_highlight_control(_ult_c, _ult_r, "궁극기")
+
+	_draw_pause()
+
+
+func _draw_evade_window(center: Vector2, radius: float, tint: Color) -> void:
+	# 색이나 점멸 없이도 회피 가능한 기술을 구분하도록 네 방향에 짧은 호를 더한다.
+	for i in 4:
+		var angle := (i + 0.5) * PI * 0.5
+		draw_arc(center, radius + 12.0, angle - 0.33, angle + 0.33, 10, UIKit.INK, 8.0, true)
+		draw_arc(center, radius + 12.0, angle - 0.33, angle + 0.33, 10, tint, 4.0, true)
+
+
+func _draw_pause() -> void:
 	draw_circle(_pause_c, _pause_r, Color(0.02, 0.03, 0.05, 0.58))
 	draw_arc(_pause_c, _pause_r, 0.0, TAU, 32, Color(0.82, 0.9, 1.0, 0.35), 2.0, true)
 	draw_rect(Rect2(_pause_c + Vector2(-7, -8), Vector2(4, 16)), Color(0.9, 0.94, 1.0, 0.8))
 	draw_rect(Rect2(_pause_c + Vector2(3, -8), Vector2(4, 16)), Color(0.9, 0.94, 1.0, 0.8))
+
+
+func _draw_dash_arrow(center: Vector2, direction: Vector2, tint: Color) -> void:
+	var tip := center + direction * (_joy_r - 4.0)
+	var back := tip - direction * (16.0 * _touch_scale)
+	var wing := direction.orthogonal() * (10.0 * _touch_scale)
+	var points := PackedVector2Array([back + wing, tip, back - wing])
+	draw_polyline(points, UIKit.INK, 8.0 * _touch_scale, true)
+	draw_polyline(points, tint, 4.0 * _touch_scale, true)
+
+
+func _highlight_control(center: Vector2, radius: float, text: String) -> void:
+	draw_arc(center, radius + 8.0, 0.0, TAU, 64, UIKit.GOLD_L, 3.0, true)
+	var caption := center - Vector2(0, radius + 27.0)
+	draw_rect(Rect2(caption - Vector2(42, 14), Vector2(84, 28)), Color(0.04, 0.06, 0.13, 0.94))
+	_draw_center_text(text, caption, 17, UIKit.GOLD_L)
 
 
 func _draw_center_text(text: String, center: Vector2, size: int, color: Color) -> void:

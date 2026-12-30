@@ -41,25 +41,17 @@ static func wrap_menu(root: Control, backdrop_path: String = "res://assets/art/u
 		root.remove_child(child)
 		content.add_child(child)
 
+	fit_canvas_control(content, design)
+
+
+static func fit_canvas_control(root: Control, design: Vector2 = DESIGN) -> void:
+	var resized := Settings.display_bounds_changed
 	var apply := func() -> void:
-		if not is_instance_valid(content):
-			return
-		var vp := root.get_viewport_rect().size
+		var vp := Settings.display_bounds.size
 		var s := minf(vp.x / design.x, vp.y / design.y)
-		content.scale = Vector2(s, s)
-		content.position = (vp - design * s) * 0.5
-
-	apply.call()
-	root.get_viewport().size_changed.connect(apply)
-
-
-static func fit_canvas_control(root: Control) -> void:
-	var apply := func() -> void:
-		if not is_instance_valid(root):
-			return
-		var vp := root.get_viewport_rect().size
-		var s := minf(vp.x / DESIGN.x, vp.y / DESIGN.y)
 		root.scale = Vector2(s, s)
-		root.position = (vp - DESIGN * s) * 0.5
+		root.position = Settings.display_bounds.position + (vp - design * s) * 0.5
 	apply.call()
-	root.get_viewport().size_changed.connect(apply)
+	resized.connect(apply)
+	# 설정 노드는 장면 전환 후에도 살아 있으므로 화면이 닫힐 때 연결을 끊는다.
+	root.tree_exiting.connect(func(): resized.disconnect(apply), Object.CONNECT_ONE_SHOT)

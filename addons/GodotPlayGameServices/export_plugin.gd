@@ -37,6 +37,8 @@ class AndroidExportPlugin extends EditorExportPlugin:
 
 
 	func _export_begin(features: PackedStringArray, is_debug: bool, path: String, flags: int) -> void:
+		if not features.has("android"):
+			return
 		var id = get_option("godot_play_game_services/game_id")
 		if id == "":
 			printerr("[{plugin_name}] Export [Game id] is empty.".format({"plugin_name": _plugin_name}))
@@ -44,6 +46,9 @@ class AndroidExportPlugin extends EditorExportPlugin:
 			return
 
 		var file := FileAccess.open("android/build/res/values/strings.xml", FileAccess.WRITE)
+		if file == null:
+			push_error("Play 게임즈 리소스 파일을 열 수 없습니다. Android 빌드 템플릿을 확인하세요.")
+			return
 		file.store_string("<?xml version=\"1.0\" encoding=\"utf-8\"?><resources><string translatable=\"false\" name=\"game_services_project_id\">%s</string></resources>" % id)
 		[]
 
